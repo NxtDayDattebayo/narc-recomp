@@ -51,6 +51,21 @@ k32.SuspendThread.argtypes = [wt.HANDLE]
 k32.ResumeThread.argtypes = [wt.HANDLE]
 k32.QueryThreadCycleTime.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_uint64)]
 k32.CloseHandle.argtypes = [wt.HANDLE]
+ntdll = ctypes.WinDLL("ntdll")
+ntdll.NtQueryInformationThread.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.ULONG, ctypes.c_void_p]
+THREAD_QUERY_INFORMATION = 0x0040
+
+
+def start_address(tid):
+    """The thread's Win32 start routine (ThreadQuerySetWin32StartAddress), so
+    the report can name threads by their entry function."""
+    h = k32.OpenThread(THREAD_QUERY_INFORMATION, False, tid)
+    if not h:
+        return 0
+    a = ctypes.c_uint64(0)
+    ntdll.NtQueryInformationThread(h, 9, ctypes.byref(a), 8, None)
+    k32.CloseHandle(h)
+    return a.value
 
 
 def find_pid(name):
@@ -115,7 +130,7 @@ def main():
     mods = modules_of(pid)
     raw = (ctypes.c_char * (CTX_SIZE + 16))()
     addr = (ctypes.addressof(raw) + 15) & ~15
-    handles, last_cyc = {}, {}
+    handles, last_cyc, starts = {}, {}, {}
     samples = {}  # (tid, rip) -> [count, cycles]
     winmm.timeBeginPeriod(1)
     t_end = time.perf_counter() + duration
@@ -130,6 +145,7 @@ def main():
                     h = k32.OpenThread(THREAD_ACCESS, False, tid)
                     if h:
                         handles[tid] = h
+                        starts[tid] = start_address(tid)
                         c = ctypes.c_uint64(); k32.QueryThreadCycleTime(h, ctypes.byref(c))
                         last_cyc[tid] = c.value
             next_refresh = time.perf_counter() + 1.0
@@ -156,6 +172,7 @@ def main():
     for h in handles.values():
         k32.CloseHandle(h)
     json.dump({"pid": pid, "duration": duration, "modules": mods,
+               "starts": {str(t): a for t, a in starts.items()},
                "samples": [[t, r, c, cy] for (t, r), (c, cy) in samples.items()]},
               open(out_path, "w"))
     print(f"{n} samples written to {out_path}", flush=True)

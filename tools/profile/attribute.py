@@ -32,25 +32,37 @@ def module_of(rip):
             return name
     return "<unknown/jit>"
 
+def exe_sym(rip):
+    i = bisect.bisect_right(rvas, rip - exe_base) - 1
+    return (syms[i][1], syms[i][2].split(":")[-1]) if i >= 0 else ("?", "?")
+
+# Thread names: the entry function the thread was started at (sampler.py
+# records each thread's Win32 start address).
+def thread_name(tid):
+    a = data.get("starts", {}).get(str(tid), 0)
+    if exe_base <= a < exe_base + exe_size:
+        return exe_sym(a)[0]
+    return module_of(a) if a else "?"
+
 by_func = defaultdict(int); by_obj = defaultdict(int); by_mod = defaultdict(int)
 by_thread = defaultdict(int); by_thread_cat = defaultdict(lambda: defaultdict(int))
+by_thread_func = defaultdict(lambda: defaultdict(int))
 total = 0
 for tid, rip, cnt, cyc in data["samples"]:
     total += cyc
     by_thread[tid] += cyc
     if exe_base <= rip < exe_base + exe_size:
-        rva = rip - exe_base
-        i = bisect.bisect_right(rvas, rva) - 1
-        name, obj = (syms[i][1], syms[i][2]) if i >= 0 else ("?", "?")
-        obj = obj.split(":")[-1]
+        name, obj = exe_sym(rip)
         by_func[(obj, name)] += cyc
         by_obj[obj] += cyc
         by_mod["narc_recomp.exe"] += cyc
         key = "exe:" + ("recomp_NNNN.obj" if re.match(r"recomp_\d{4}\.obj", obj) else obj)
+        by_thread_func[tid][f"{name} ({obj})"] += cyc
     else:
         mod = module_of(rip)
         by_mod[mod] += cyc
         key = "dll:" + mod
+        by_thread_func[tid]["[" + mod + "]"] += cyc
     by_thread_cat[tid][key] += cyc
 
 pct = lambda v: 100.0 * v / total
@@ -72,4 +84,9 @@ for (o, n), v in sorted(by_func.items(), key=lambda x: -x[1]):
 print("\n== threads ==")
 for tid, v in sorted(by_thread.items(), key=lambda x: -x[1])[:8]:
     top = sorted(by_thread_cat[tid].items(), key=lambda x: -x[1])[:4]
-    print(f"{pct(v):6.2f}%  tid {tid}: " + ", ".join(f"{k} {100*c/v:.0f}%" for k, c in top))
+    print(f"{pct(v):6.2f}%  tid {tid} [{thread_name(tid)}]: " + ", ".join(f"{k} {100*c/v:.0f}%" for k, c in top))
+print(f"\n== per thread, top functions (share of that thread; {data['duration']:.0f} s sampled) ==")
+for tid, v in sorted(by_thread.items(), key=lambda x: -x[1])[:5]:
+    print(f"\ntid {tid} [{thread_name(tid)}]: {pct(v):.2f}% of all, {v/data['duration']/1e9:.2f} G cycles/s")
+    for k, c in sorted(by_thread_func[tid].items(), key=lambda x: -x[1])[:15]:
+        print(f"  {100*c/v:6.2f}%  {k}")
