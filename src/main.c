@@ -55,6 +55,9 @@
 /* Frame replay (xboxrecomp src/kernel/nv2a_pb_capture.h). */
 int nv2a_pb_replay_active(void);
 int nv2a_pb_replay_main(const void *xbe_data, size_t xbe_size);
+/* The D3D11 render back end, when RECOMP_NV2A_D3D11 is set
+ * (xboxrecomp src/video/nv2a_d3d11.h). */
+void nv2a_d3d11_install(void);
 
 /* ── Global register state (defined in xbox_memory_layout.c) ── */
 
@@ -326,6 +329,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         return 1;
     }
     printf("XBE loaded: %zu bytes\n", xbe_size);
+
+    /* Before any work reaches the executor, live or replayed. */
+    nv2a_d3d11_install();
 
     /* RECOMP_PB_REPLAY=<capture dir>: replay one captured frame through the
      * pushbuffer executor and exit with the compare result (0 pass, 1 fail,
