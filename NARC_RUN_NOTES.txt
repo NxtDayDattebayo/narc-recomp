@@ -1,0 +1,26 @@
+
+*** TITLE SCREEN REACHED (session 3, 11:39) ***
+Working env (no RECOMP_PB_WALK!):
+  RECOMP_VBLANK=paced  RECOMP_PB_EXEC=1  RECOMP_AC97_READY=1
+  RECOMP_FB_WINDOW=1   RECOMP_TITLE_KEVENTS=1  RECOMP_KEYBOARD=1
+  (RECOMP_PB_WALK=dma froze the legal screen: D3D sleeps on a software-method IRQ the runtime never delivers)
+Fixes in place: fence mirror (main.c), seed 0x002A6118, DSP-reset probe (recomp_0068.c),
+  oPos.w=1 (xboxrecomp nv2a_vsh_interp.c). FMV folder renamed.
+Title screen: NARC logo + PRESS START at 15 fps; background black (possibly FMV).
+
+*** TUTORIAL LEVEL RENDERS (12:05) ***
+New Game -> LEVELS\US_TUTOR loads. Frame dumps (RECOMP_FB_DUMP) show the full 3D street scene,
+car, and player character at 1280x480. Window shows black during the level: try RECOMP_FB_VA=0x00104000.
+~1.2 fps in Debug (software rasteriser). 934k degenerate/NaN tris -> some shader path still wrong.
+
+*** LEVEL VISIBLE LIVE (12:11) ***
+RECOMP_FB_VA=0x821F4000 (guest VA of the 1280x480 render surface; physical 0x021F4000).
+Shows the level live but flickers (window sees the surface mid-draw). Menus look black with this pin.
+Root issue: the final AA downsample to the 640x480 display buffer (0x0244C000) fails during 3D.
+Tutorial starts with a helicopter scene, ~1.3 fps in Debug.
+
+*** WINDOW FIX (9:06 PM) ***
+fb_present.c: new RECOMP_FB_PITCH used when RECOMP_FB_VA is pinned (pinned window took the draw
+surface's 5120 pitch -> two copies side by side). Use FB_VA=0x8244C000 + FB_PITCH=2560.
+Fade overlay now lifts (c 00000000). HUD shows in gameplay; 3D world still black at flip.
+Glow chain reads scene alpha (empty) -- harmless. Scene draws happen (142k tris) but don't survive to flip.

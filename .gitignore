@@ -1,0 +1,67 @@
+# Build artifacts
+build/
+out/
+bin/
+*.obj
+*.o
+*.lib
+*.a
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.exp
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+
+# Visual Studio
+.vs/
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.sln
+Debug/
+Release/
+x64/
+
+# Generated recompiled code (regenerate from XBE with the recomp pipeline)
+src/recomp/gen/
+
+# Game files (user must provide their own legally-owned copies)
+game/
+*.xbe
+*.iso
+*.xiso
+
+# Run artifacts: logs, frame dumps (RECOMP_FB_DUMP prefixes and BMPs),
+# profiler output, pad input, frame captures
+*.log
+*.logc
+*.bmp
+/disp
+/flip
+/frame
+/level
+/rep
+trace.flag
+pad_live.txt
+profile_samples.json
+profile_sampler.out
+profile_report.txt
+smoke/
+captures/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+Thumbs.db
+.DS_Store
