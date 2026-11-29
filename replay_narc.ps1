@@ -12,8 +12,15 @@
 #            CPU rasteriser at every surface change and flip ([D3DV] lines;
 #            exit 3 when only the back end mismatched). With -Dump, failing
 #            compare points are written as <capture>\d3dv_NNN_cpu/gpu/diff.bmp.
+#   -Gpu:    the D3D11 back end draws alone, as in the game (surfaces stay on
+#            the GPU, render targets are sampled in place); at each compare
+#            point its surfaces are synced to guest memory and compared with
+#            the capture's CPU result ([REPLAY] lines, exit 1 on a mismatch).
+#   -Tolerance n: per-channel difference validation lets through (default 0:
+#            bit-exact).
 param([string[]]$Capture = @(), [string]$Config = "Release", [switch]$Dump, [switch]$Survey,
-      [switch]$D3D11)
+      [switch]$D3D11, [switch]$Gpu, [int]$Tolerance = -1)
+if ($Gpu) { $D3D11 = $true }
 
 Set-Location C:\recomp\narc-recomp
 if (-not $Capture) { $Capture = Get-ChildItem captures -Directory | ForEach-Object FullName }
@@ -28,6 +35,8 @@ foreach ($c in $Capture) {
     if ($Dump) { $env:RECOMP_PB_REPLAY_DUMP = "$c\diff_" } else { Remove-Item Env:RECOMP_PB_REPLAY_DUMP -ErrorAction SilentlyContinue }
     if ($Survey) { $env:RECOMP_PB_SURVEY = "1" } else { Remove-Item Env:RECOMP_PB_SURVEY -ErrorAction SilentlyContinue }
     if ($D3D11) { $env:RECOMP_NV2A_D3D11 = "1" } else { Remove-Item Env:RECOMP_NV2A_D3D11 -ErrorAction SilentlyContinue }
+    if ($Gpu) { $env:RECOMP_PB_REPLAY_GPU = "1" } else { Remove-Item Env:RECOMP_PB_REPLAY_GPU -ErrorAction SilentlyContinue }
+    if ($Tolerance -ge 0) { $env:RECOMP_NV2A_VALIDATE_TOLERANCE = "$Tolerance" } else { Remove-Item Env:RECOMP_NV2A_VALIDATE_TOLERANCE -ErrorAction SilentlyContinue }
     if ($D3D11 -and $Dump) { $env:RECOMP_NV2A_VALIDATE_DUMP = "$c\d3dv_" } else { Remove-Item Env:RECOMP_NV2A_VALIDATE_DUMP -ErrorAction SilentlyContinue }
     $lines = & ".\build\$Config\narc_recomp.exe" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match '^\[(REPLAY|CAPTURE|SURVEY|D3DV|D3D11)\]' }
     $rc = $LASTEXITCODE
@@ -36,5 +45,5 @@ foreach ($c in $Capture) {
     "{0}: exit {1}" -f (Split-Path $c -Leaf), $rc
     if ($rc -ne 0) { $failed++ }
 }
-Remove-Item Env:RECOMP_PB_REPLAY, Env:RECOMP_PB_REPLAY_DUMP, Env:RECOMP_PB_SURVEY, Env:RECOMP_NV2A_D3D11, Env:RECOMP_NV2A_VALIDATE_DUMP -ErrorAction SilentlyContinue
+Remove-Item Env:RECOMP_PB_REPLAY, Env:RECOMP_PB_REPLAY_DUMP, Env:RECOMP_PB_SURVEY, Env:RECOMP_NV2A_D3D11, Env:RECOMP_NV2A_VALIDATE_DUMP, Env:RECOMP_PB_REPLAY_GPU -ErrorAction SilentlyContinue
 exit $(if ($failed) { 1 } else { 0 })
