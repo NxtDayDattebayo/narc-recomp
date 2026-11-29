@@ -54,6 +54,7 @@ profile_sampler.out
 profile_report.txt
 smoke/
 captures/
+capture.trigger
 
 # IDE
 .vscode/

@@ -52,6 +52,10 @@
  * #include "xinput_xbox.h"
  */
 
+/* Frame replay (xboxrecomp src/kernel/nv2a_pb_capture.h). */
+int nv2a_pb_replay_active(void);
+int nv2a_pb_replay_main(const void *xbe_data, size_t xbe_size);
+
 /* ── Global register state (defined in xbox_memory_layout.c) ── */
 
 /* RECOMP_TLS is not optional here. The runtime defines these thread-local, and
@@ -322,6 +326,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
         return 1;
     }
     printf("XBE loaded: %zu bytes\n", xbe_size);
+
+    /* RECOMP_PB_REPLAY=<capture dir>: replay one captured frame through the
+     * pushbuffer executor and exit with the compare result (0 pass, 1 fail,
+     * 2 error). No guest code, no kernel, no window. */
+    if (nv2a_pb_replay_active()) {
+        int rc = nv2a_pb_replay_main(xbe_data, xbe_size);
+        fflush(stderr);
+        ExitProcess((UINT)rc);
+    }
 
     /* Step 2: Initialize Xbox memory layout */
     printf("Initializing Xbox memory layout...\n");
