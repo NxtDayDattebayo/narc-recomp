@@ -18,12 +18,15 @@
 #            the capture's CPU result ([REPLAY] lines, exit 1 on a mismatch).
 #   -Tolerance n: per-channel difference validation lets through (default 0:
 #            bit-exact).
-#   -GpuVsh: vertex programs run on the GPU too (RECOMP_NV2A_GPU_VSH); with
+#   With -D3D11 or -Gpu, vertex programs run on the GPU (the default); with
 #            -D3D11 each vertex's outputs are compared with the interpreter's
-#            ([D3DV] vertex programs line). -VshTolerance n: ULP allowed on
-#            position components.
+#            ([D3DV] vertex programs line). -CpuVsh: keep them on the CPU
+#            interpreter (RECOMP_NV2A_GPU_VSH=0). -VshTolerance n: ULP allowed
+#            on position components (default 0; 16 where oPos depends on
+#            EXP/LOG/LIT). -GpuVsh: as -D3D11 (kept for old command lines).
 param([string[]]$Capture = @(), [string]$Config = "Release", [switch]$Dump, [switch]$Survey,
-      [switch]$D3D11, [switch]$Gpu, [int]$Tolerance = -1, [switch]$GpuVsh, [int]$VshTolerance = -1)
+      [switch]$D3D11, [switch]$Gpu, [int]$Tolerance = -1, [switch]$GpuVsh, [switch]$CpuVsh,
+      [int]$VshTolerance = -1)
 if ($GpuVsh -and -not $Gpu) { $D3D11 = $true }
 if ($Gpu) { $D3D11 = $true }
 
@@ -42,7 +45,7 @@ foreach ($c in $Capture) {
     if ($D3D11) { $env:RECOMP_NV2A_D3D11 = "1" } else { Remove-Item Env:RECOMP_NV2A_D3D11 -ErrorAction SilentlyContinue }
     if ($Gpu) { $env:RECOMP_PB_REPLAY_GPU = "1" } else { Remove-Item Env:RECOMP_PB_REPLAY_GPU -ErrorAction SilentlyContinue }
     if ($Tolerance -ge 0) { $env:RECOMP_NV2A_VALIDATE_TOLERANCE = "$Tolerance" } else { Remove-Item Env:RECOMP_NV2A_VALIDATE_TOLERANCE -ErrorAction SilentlyContinue }
-    if ($GpuVsh) { $env:RECOMP_NV2A_GPU_VSH = "1" } else { Remove-Item Env:RECOMP_NV2A_GPU_VSH -ErrorAction SilentlyContinue }
+    if ($CpuVsh) { $env:RECOMP_NV2A_GPU_VSH = "0" } else { Remove-Item Env:RECOMP_NV2A_GPU_VSH -ErrorAction SilentlyContinue }
     if ($VshTolerance -ge 0) { $env:RECOMP_NV2A_VSH_TOLERANCE = "$VshTolerance" } else { Remove-Item Env:RECOMP_NV2A_VSH_TOLERANCE -ErrorAction SilentlyContinue }
     if ($D3D11 -and $Dump) { $env:RECOMP_NV2A_VALIDATE_DUMP = "$c\d3dv_" } else { Remove-Item Env:RECOMP_NV2A_VALIDATE_DUMP -ErrorAction SilentlyContinue }
     $lines = & ".\build\$Config\narc_recomp.exe" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match '^\[(REPLAY|CAPTURE|SURVEY|D3DV|D3D11)\]' }
