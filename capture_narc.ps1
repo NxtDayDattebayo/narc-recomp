@@ -5,7 +5,7 @@
 # Replay a capture with replay_narc.ps1.
 #
 #   -Stages: any of title, menu, loading, briefing, intro, gameplay
-param([string]$Config = "Release", [string[]]$Stages = @("title"), [int]$IntroSeconds = 80)
+param([string]$Config = "Release", [string[]]$Stages = @("title"), [int]$IntroFlips = 40)
 
 . "$PSScriptRoot\tools\narc_drive.ps1"
 Set-Location $NarcRoot
@@ -33,7 +33,7 @@ function Capture([string]$stage) {
 
 Start-Narc $Config
 try {
-    Drive-ToGameplay $IntroSeconds {
+    Drive-ToGameplay $IntroFlips {
         param($stage)
         if ($Stages -contains $stage) { Capture $stage }
         if (@("title", "menu", "loading", "briefing", "intro", "gameplay").IndexOf($stage) -ge $last) {

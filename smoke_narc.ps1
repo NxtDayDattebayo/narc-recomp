@@ -5,7 +5,7 @@
 #
 # -LoadingShots n: n shots 2 s apart from New Game on (the loading screen is
 # up for only a few seconds in Release). -StopAfter <stage>: end the run there.
-param([string]$Config = "Release", [int]$IntroSeconds = 80, [int]$WalkSeconds = 20,
+param([string]$Config = "Release", [int]$IntroFlips = 40, [int]$WalkSeconds = 20,
       [int]$LoadingShots = 1, [string]$StopAfter = "")
 
 . "$PSScriptRoot\tools\narc_drive.ps1"
@@ -44,7 +44,7 @@ function Shot([string]$name) {
 
 Start-Narc $Config
 try {
-    Drive-ToGameplay $IntroSeconds {
+    Drive-ToGameplay $IntroFlips {
         param($stage)
         if ($stage -eq "loading") {
             1..$LoadingShots | ForEach-Object { Shot "loading$_"; if ($_ -lt $LoadingShots) { Start-Sleep -Seconds 2 } }
@@ -53,14 +53,21 @@ try {
         }
         if ($stage -eq $StopAfter) { throw "stopping after $stage (-StopAfter)" }
     }
-    $end = (Get-Date).AddSeconds($WalkSeconds); $n = 0
+    # The walk is the measured window: flips over wall time from its start to
+    # its end, which a reader can compare across configurations because the
+    # driver reached it at the same point in the game (Drive-ToGameplay).
+    $f0 = Current-Flips; $t0 = Get-Date
+    $end = $t0.AddSeconds($WalkSeconds); $n = 0
     while ((Get-Date) -lt $end) {
         Press "lup:2000"; Start-Sleep -Milliseconds 2200
         if ((++$n % 3) -eq 0) { Shot "walk$n" }
     }
+    $f1 = Current-Flips; $t1 = Get-Date
+    $walk = "walk: {0} flips in {1:F1} s = {2:F2} fps" -f ($f1 - $f0), ($t1 - $t0).TotalSeconds, (($f1 - $f0) / ($t1 - $t0).TotalSeconds)
 } catch {
     Write-Host "ABORT: $_"
 } finally {
     Stop-Narc
 }
 [regex]::Matches((Log-Text), '\[GPU\] [0-9.]+ fps \(\d+ flips\)') | Select-Object -Last 8 | ForEach-Object { "  " + $_.Value }
+if ($walk) { "  $walk" }

@@ -2,7 +2,7 @@
 # into tutorial gameplay (tools\narc_drive.ps1), holds the left stick forward
 # for 60 s while tools\profile\sampler.py samples the process, then closes the
 # game and writes profile_report.txt.
-param([string]$Config = "Release", [int]$HoldSeconds = 60, [int]$IntroSeconds = 80)
+param([string]$Config = "Release", [int]$HoldSeconds = 60, [int]$IntroFlips = 40)
 
 . "$PSScriptRoot\tools\narc_drive.ps1"
 Set-Location $NarcRoot
@@ -19,7 +19,7 @@ Start-Narc $Config
 
 try {
     if ($sampler.HasExited) { throw "sampler exited at start; see profile_sampler.out" }
-    Drive-ToGameplay $IntroSeconds
+    Drive-ToGameplay $IntroFlips
     # Live presses run one after another (with a 200 ms release between), so
     # one long hold would block any extra press for its whole length. Hold the
     # stick in 2 s pieces instead: a line appended to pad_live.txt by hand

@@ -19,6 +19,24 @@ function Log-Text {
     } catch { "" }
 }
 function Has([string]$s) { (Log-Text).Contains($s) }
+
+# The game's own clock: flips so far, from the executor's "[GPU] ... (N flips)"
+# report (every 2 s, RECOMP_PB_REPORT_MS in Start-Narc). Waits measured in
+# seconds drift with the frame rate -- the faster the renderer, the sooner a
+# prompt is up -- so presses that must land at a point in the game wait for
+# flips instead.
+function Current-Flips {
+    $m = [regex]::Matches((Log-Text), '\((\d+) flips\)')
+    if ($m.Count) { [int]$m[$m.Count - 1].Groups[1].Value } else { 0 }
+}
+function Wait-Flips([int]$n, [int]$timeoutSec = 900) {
+    $start = Current-Flips; $t = (Get-Date).AddSeconds($timeoutSec)
+    while ((Current-Flips) - $start -lt $n) {
+        if ((Get-Date) -gt $t) { throw "timed out waiting for $n flips" }
+        if (-not (Get-Process narc_recomp -ErrorAction SilentlyContinue)) { throw "game exited while waiting for flips" }
+        Start-Sleep -Milliseconds 500
+    }
+}
 function Press([string]$line) {
     Add-Content -Path $NarcLive -Value $line -Encoding ascii
     Write-Host ("{0:HH:mm:ss}  press {1}" -f (Get-Date), $line)
@@ -53,6 +71,7 @@ function Start-Narc([string]$Config) {
     Set-Content -Path $NarcLive -Value $null -Encoding ascii
     Remove-Item $NarcLog -ErrorAction SilentlyContinue
     $env:RECOMP_PAD_LIVE = $NarcLive
+    $env:RECOMP_PB_REPORT_MS = "2000"           # the flip clock, see Current-Flips
     Start-Process powershell -WindowStyle Minimized -ArgumentList @(
         "-ExecutionPolicy", "Bypass", "-File", "$NarcRoot\run_narc.ps1", "-Config", $Config) | Out-Null
     Start-Sleep -Seconds 5
@@ -63,13 +82,21 @@ function Stop-Narc {
         $g.CloseMainWindow() | Out-Null
         if (-not $g.WaitForExit(15000)) { $g.Kill() }
     }
-    Remove-Item Env:RECOMP_PAD_LIVE -ErrorAction SilentlyContinue
+    Remove-Item Env:RECOMP_PAD_LIVE, Env:RECOMP_PB_REPORT_MS -ErrorAction SilentlyContinue
 }
 
 # Title screen to walking in the tutorial. $OnStage is called with a stage
 # name (title, menu, loading, briefing, intro, gameplay) when that screen
 # should be up, so a caller can screenshot or start sampling there.
-function Drive-ToGameplay([int]$IntroSeconds, [scriptblock]$OnStage = {}) {
+#
+# The tutorial part is timed in flips, not seconds, so it lands at the same
+# point in the game whatever the frame rate. Calibrated 2026-11-29 from
+# screenshots tagged with flips since TD_M01.SPL: the first prompt ("Eddie
+# Jackson has just taken...") is up 18-34 flips in. The old fixed 80 s left
+# it waiting for ~500 flips at 6-9 fps, so faster configurations measured a
+# different stretch of the tutorial than slower ones.
+function Drive-ToGameplay([int]$IntroFlips = 40, [scriptblock]$OnStage = {},
+                          [int]$Prompts = 8, [int]$PromptFlips = 20) {
     Wait-For 'FRONTEND\FRONTHUI.xbk'
     Start-Sleep -Seconds 8
     & $OnStage title
@@ -83,11 +110,9 @@ function Drive-ToGameplay([int]$IntroSeconds, [scriptblock]$OnStage = {}) {
     & $OnStage briefing
     Press-Until @("a") 'US_M01.NAI'
     Wait-For 'TD_M01.SPL'
-    # The helicopter intro plays first, and nothing in the log marks its end:
-    # the first mission prompt appeared about 65 s after TD_M01.SPL. Wait it
-    # out, then press A a few times to dismiss the prompt before walking.
-    Start-Sleep -Seconds $IntroSeconds
+    Wait-Flips $IntroFlips
     & $OnStage intro
-    1..6 | ForEach-Object { Press "a"; Start-Sleep -Seconds 3 }
+    # The tutorial's prompts, one A each, a press every $PromptFlips flips.
+    1..$Prompts | ForEach-Object { Press "a"; Wait-Flips $PromptFlips }
     & $OnStage gameplay
 }
