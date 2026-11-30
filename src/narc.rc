@@ -1,0 +1,3 @@
+// The exe's icon (tools\make_icon.ps1 draws it). Resource 1: the window
+// class loads it by that number (xboxrecomp fb_present.c).
+1 ICON "narc.ico"

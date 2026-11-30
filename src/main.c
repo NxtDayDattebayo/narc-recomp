@@ -37,6 +37,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <math.h>
+#include <io.h>
 
 /* xboxrecomp runtime headers */
 #include <xbox/xboxrecomp.h>
@@ -90,8 +91,92 @@ extern ptrdiff_t g_xbox_mem_offset;
  * Run: py -3 -m tools.xbe_parser game/default.xbe
  */
 #define YOUR_GAME_ENTRY_POINT   0x001A224E  /* XBE entry point VA */
-#define YOUR_GAME_XBE_PATH      "C:\\recomp\\xboxrecomp\\game_files\\default.xbe"
-#define YOUR_GAME_DIR            "C:\\recomp\\xboxrecomp\\game_files"
+
+/* ── Play defaults, game folder, log ───────────────────────── */
+
+/* The settings NARC plays with, built in so the exe runs with no environment
+ * set (run_narc.ps1 sets the same ones). A variable already in the
+ * environment wins, so tests can still change any of them. A frame replay
+ * (RECOMP_PB_REPLAY) gets none: replay_narc.ps1 picks the back end by which
+ * variables are unset. RECOMP_DEFAULTS=0 turns them off too. */
+static const char *const s_play_defaults[][2] = {
+    { "RECOMP_VBLANK",              "paced" },
+    { "RECOMP_PB_EXEC",             "1" },
+    { "RECOMP_AC97_READY",          "1" },
+    { "RECOMP_FB_WINDOW",           "1" },
+    { "RECOMP_TITLE_KEVENTS",       "1" },
+    { "RECOMP_KEYBOARD",            "1" },
+    { "RECOMP_USB",                 "1" },
+    { "RECOMP_CONTIG_AVOID_IMAGE",  "1" },
+    { "RECOMP_FB_VA",               "0x8244C000" },
+    { "RECOMP_FB_PITCH",            "2560" },
+    { "RECOMP_NV2A_D3D11",          "1" },
+    { "RECOMP_NV2A_GPU_VSH",        "1" },
+    { "RECOMP_NV2A_DIRECT_PRESENT", "1" },
+    { "RECOMP_NV2A_FAST",           "1" },
+    { "RECOMP_MKB",                 "1" },
+};
+
+static char s_exe_dir[MAX_PATH];
+
+/* The exe's directory, without a trailing backslash. */
+static void find_exe_dir(void)
+{
+    DWORD n = GetModuleFileNameA(NULL, s_exe_dir, sizeof s_exe_dir);
+    char *slash = n && n < sizeof s_exe_dir ? strrchr(s_exe_dir, '\\') : NULL;
+    if (slash)
+        *slash = '\0';
+    else
+        strcpy(s_exe_dir, ".");
+}
+
+static void apply_play_defaults(void)
+{
+    const char *off = getenv("RECOMP_DEFAULTS");
+    char path[MAX_PATH];
+    size_t i;
+
+    if (getenv("RECOMP_PB_REPLAY") || (off && !strcmp(off, "0")))
+        return;
+    for (i = 0; i < sizeof s_play_defaults / sizeof s_play_defaults[0]; i++)
+        if (!getenv(s_play_defaults[i][0]))
+            _putenv_s(s_play_defaults[i][0], s_play_defaults[i][1]);
+    snprintf(path, sizeof path, "%s\\mkb.ini", s_exe_dir);
+    if (!getenv("RECOMP_MKB_INI") && GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES)
+        _putenv_s("RECOMP_MKB_INI", path);
+}
+
+/* Started without a console (a double-click: the exe is a GUI program, so its
+ * standard handles are empty), the log goes to narc.log next to the exe.
+ * Started from a script, output stays on the handles the script gave it. */
+static void open_log_if_no_console(void)
+{
+    HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
+    char path[MAX_PATH];
+    FILE *f;
+
+    if (h && h != INVALID_HANDLE_VALUE && GetFileType(h) != FILE_TYPE_UNKNOWN)
+        return;
+    snprintf(path, sizeof path, "%s\\narc.log", s_exe_dir);
+    if ((f = fopen(path, "w")) != NULL)
+        fclose(f);
+    /* Both in append mode, so their writes interleave instead of overwriting. */
+    if (freopen(path, "a", stdout))
+        SetStdHandle(STD_OUTPUT_HANDLE, (HANDLE)_get_osfhandle(_fileno(stdout)));
+    if (freopen(path, "a", stderr))
+        SetStdHandle(STD_ERROR_HANDLE, (HANDLE)_get_osfhandle(_fileno(stderr)));
+}
+
+/* The game files: RECOMP_GAME_DIR, else the game folder next to the exe
+ * (the build links build\<config>\game to the disc files; see CMakeLists). */
+static void find_game_dir(char *out, size_t cap)
+{
+    const char *e = getenv("RECOMP_GAME_DIR");
+    if (e && *e)
+        snprintf(out, cap, "%s", e);
+    else
+        snprintf(out, cap, "%s\\game", s_exe_dir);
+}
 
 /* ── Forward declarations ──────────────────────────────────── */
 
@@ -300,17 +385,28 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 {
     void *xbe_data = NULL;
     size_t xbe_size = 0;
+    char game_dir[MAX_PATH], xbe_path[MAX_PATH];
 
     (void)hInstance;
     (void)hPrevInstance;
     (void)lpCmdLine;
     (void)nCmdShow;
 
+    /* Before anything reads the environment: many switches are read once and
+     * cached. */
+    find_exe_dir();
+    open_log_if_no_console();
+    apply_play_defaults();
+
     /* Unbuffered output for immediate visibility during debugging */
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
 
-    printf("=== YOUR_GAME_NAME - Static Recompilation ===\n");
+    find_game_dir(game_dir, sizeof game_dir);
+    snprintf(xbe_path, sizeof xbe_path, "%s\\default.xbe", game_dir);
+
+    printf("=== NARC - Static Recompilation ===\n");
+    printf("Game files: %s\n", game_dir);
     printf("Loading XBE...\n");
 
     /* Install VEH handler (first handler in chain) */
@@ -322,10 +418,15 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     AddVectoredExceptionHandler(1, veh_handler);
 
     /* Step 1: Load XBE */
-    if (!load_xbe(YOUR_GAME_XBE_PATH, &xbe_data, &xbe_size)) {
-        MessageBoxA(NULL, "Failed to load default.xbe.\n"
-                    "Place the game files in the 'game' subdirectory.",
-                    "Recomp", MB_ICONERROR);
+    if (!load_xbe(xbe_path, &xbe_data, &xbe_size)) {
+        char msg[3 * MAX_PATH];
+        snprintf(msg, sizeof msg,
+                 "NARC's game files were not found.\n\n"
+                 "Looked for:\n%s\n\n"
+                 "Copy the contents of the NARC disc (default.xbe and the Data folder) "
+                 "into a folder named \"game\" next to narc_recomp.exe, or set "
+                 "RECOMP_GAME_DIR to the folder that holds them.", xbe_path);
+        MessageBoxA(NULL, msg, "NARC", MB_ICONERROR);
         return 1;
     }
     printf("XBE loaded: %zu bytes\n", xbe_size);
@@ -375,7 +476,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Step 4: Set game directory for file I/O path translation */
     {
         extern void xbox_path_init(const char *game_dir, const char *save_dir);
-        xbox_path_init(YOUR_GAME_DIR, NULL);
+        xbox_path_init(game_dir, NULL);
     }
 
     /* Step 5: Initialize kernel bridge (thunk table in Xbox memory) */

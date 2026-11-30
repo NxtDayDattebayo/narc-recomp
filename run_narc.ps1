@@ -1,3 +1,5 @@
+# Development launcher (the exe also runs on its own: it carries these
+# settings as defaults; tools\package_narc.ps1 builds the play folder).
 # Starts NARC to play: the Release build, the D3D11 back end in fast mode,
 # vertex programs on the GPU, movies through the PVIDEO overlay (Data\FMV), an Xbox controller
 # and mouse+keyboard at the same time (CONTROLS.md, mkb.ini). Every RECOMP_

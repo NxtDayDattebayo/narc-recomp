@@ -52,6 +52,7 @@ file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
 set(GAME_SOURCES
     src/main.c
     src/recomp_manual.c
+    src/narc.rc         # icon
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
@@ -105,6 +106,16 @@ if(MSVC)
 endif()
 
 # ── Game-specific additions ─────────────────────────────────────
+#
+# The exe looks for the disc files in a game folder beside it (or
+# RECOMP_GAME_DIR). Each build output gets that folder as a junction to these.
+set(NARC_GAME_FILES "${XBOXRECOMP_DIR}/game_files" CACHE PATH
+    "NARC's disc files (default.xbe, Data), linked as <exe dir>/game")
+add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -DLINK=$<TARGET_FILE_DIR:${PROJECT_NAME}>/game
+            -DTARGET=${NARC_GAME_FILES} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/link_game.cmake
+    VERBATIM)
+
 #
 # Add any game-specific libraries, loaders, or custom renderers below.
 # Examples:
