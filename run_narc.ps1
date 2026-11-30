@@ -1,5 +1,5 @@
-# Starts NARC to play: the Release build, the D3D11 back end, vertex programs
-# on the GPU, movies through the PVIDEO overlay (Data\FMV), an Xbox controller
+# Starts NARC to play: the Release build, the D3D11 back end in fast mode,
+# vertex programs on the GPU, movies through the PVIDEO overlay (Data\FMV), an Xbox controller
 # and mouse+keyboard at the same time (CONTROLS.md, mkb.ini). Every RECOMP_
 # variable already in the environment is cleared first, so nothing left over
 # from an earlier session changes how it runs.
@@ -27,6 +27,8 @@ $env:RECOMP_FB_PITCH = "2560"
 $env:RECOMP_NV2A_D3D11 = "1"         # GPU back end
 $env:RECOMP_NV2A_GPU_VSH = "1"       # vertex programs on the GPU
 $env:RECOMP_NV2A_DIRECT_PRESENT = "1" # frames to the window from the GPU, no readback
+$env:RECOMP_NV2A_FAST = "1"           # hardware raster and sampling, not bit-exact
+                                      # (exact mode: -Set "RECOMP_NV2A_FAST=0")
 # Controller and mouse+keyboard together, merged into one pad (no switching).
 # Mouse+keyboard settings and key map: mkb.ini. F9 frees the mouse.
 $env:RECOMP_MKB = "1"

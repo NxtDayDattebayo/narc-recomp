@@ -15,6 +15,8 @@ $trigger = "$NarcRoot\capture.trigger"
 Remove-Item $trigger -ErrorAction SilentlyContinue
 $env:RECOMP_PB_CAPTURE = $trigger
 $env:RECOMP_PB_CAPTURE_DIR = "$NarcRoot\captures"
+# Exact mode: run_narc.ps1 defaults to fast mode, and captures hold exact output.
+$env:RECOMP_NV2A_FAST = "0"
 $last = ($Stages | ForEach-Object { @("title", "menu", "loading", "briefing", "intro", "gameplay").IndexOf($_) } | Measure-Object -Maximum).Maximum
 
 function Captures-Done { ([regex]::Matches((Log-Text), '\[CAPTURE\] frame after flip \d+ done')).Count }
@@ -44,7 +46,7 @@ try {
     if ("$_" -ne "done") { Write-Host "ABORT: $_" }
 } finally {
     Stop-Narc
-    Remove-Item Env:RECOMP_PB_CAPTURE, Env:RECOMP_PB_CAPTURE_DIR -ErrorAction SilentlyContinue
+    Remove-Item Env:RECOMP_PB_CAPTURE, Env:RECOMP_PB_CAPTURE_DIR, Env:RECOMP_NV2A_FAST -ErrorAction SilentlyContinue
     Remove-Item $trigger -ErrorAction SilentlyContinue
 }
 [regex]::Matches((Log-Text), '\[CAPTURE\][^\r\n]*') | ForEach-Object { "  " + $_.Value }
