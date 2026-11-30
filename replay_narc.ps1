@@ -18,6 +18,10 @@
 #            the capture's CPU result ([REPLAY] lines, exit 1 on a mismatch).
 #   -Tolerance n: per-channel difference validation lets through (default 0:
 #            bit-exact).
+#   -Fast:   fast mode (RECOMP_NV2A_FAST=1: hardware rasterisation and
+#            sampling), which is not bit-exact; with -Gpu, each compare point
+#            reports pixels off, max channel error and PSNR. -ReplayTolerance n:
+#            a -Gpu compare point passes when no pixel is off by more than n.
 #   With -D3D11 or -Gpu, vertex programs run on the GPU (the default); with
 #            -D3D11 each vertex's outputs are compared with the interpreter's
 #            ([D3DV] vertex programs line). -CpuVsh: keep them on the CPU
@@ -26,7 +30,7 @@
 #            EXP/LOG/LIT). -GpuVsh: as -D3D11 (kept for old command lines).
 param([string[]]$Capture = @(), [string]$Config = "Release", [switch]$Dump, [switch]$Survey,
       [switch]$D3D11, [switch]$Gpu, [int]$Tolerance = -1, [switch]$GpuVsh, [switch]$CpuVsh,
-      [int]$VshTolerance = -1)
+      [int]$VshTolerance = -1, [switch]$Fast, [int]$ReplayTolerance = -1)
 if ($GpuVsh -and -not $Gpu) { $D3D11 = $true }
 if ($Gpu) { $D3D11 = $true }
 
@@ -48,6 +52,8 @@ foreach ($c in $Capture) {
     if ($CpuVsh) { $env:RECOMP_NV2A_GPU_VSH = "0" } else { Remove-Item Env:RECOMP_NV2A_GPU_VSH -ErrorAction SilentlyContinue }
     if ($VshTolerance -ge 0) { $env:RECOMP_NV2A_VSH_TOLERANCE = "$VshTolerance" } else { Remove-Item Env:RECOMP_NV2A_VSH_TOLERANCE -ErrorAction SilentlyContinue }
     if ($D3D11 -and $Dump) { $env:RECOMP_NV2A_VALIDATE_DUMP = "$c\d3dv_" } else { Remove-Item Env:RECOMP_NV2A_VALIDATE_DUMP -ErrorAction SilentlyContinue }
+    if ($Fast) { $env:RECOMP_NV2A_FAST = "1" } else { Remove-Item Env:RECOMP_NV2A_FAST -ErrorAction SilentlyContinue }
+    if ($ReplayTolerance -ge 0) { $env:RECOMP_PB_REPLAY_TOLERANCE = "$ReplayTolerance" } else { Remove-Item Env:RECOMP_PB_REPLAY_TOLERANCE -ErrorAction SilentlyContinue }
     $lines = & ".\build\$Config\narc_recomp.exe" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match '^\[(REPLAY|CAPTURE|SURVEY|D3DV|D3D11)\]' }
     $rc = $LASTEXITCODE
     $lines | Where-Object { $_ -match '^\[SURVEY\]' } | ForEach-Object { $_.Substring(9) } | Out-File -Encoding utf8 "$c\survey.txt"
