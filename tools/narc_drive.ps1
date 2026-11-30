@@ -72,8 +72,13 @@ function Start-Narc([string]$Config) {
     Remove-Item $NarcLog -ErrorAction SilentlyContinue
     $env:RECOMP_PAD_LIVE = $NarcLive
     $env:RECOMP_PB_REPORT_MS = "2000"           # the flip clock, see Current-Flips
+    # run_narc.ps1 clears the environment it inherits, so this session's
+    # RECOMP_ settings (the pad file, capture trigger, D3D11 off for -Cpu...)
+    # go over as -Set.
+    $set = (Get-ChildItem Env:RECOMP_* | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';'
     Start-Process powershell -WindowStyle Minimized -ArgumentList @(
-        "-ExecutionPolicy", "Bypass", "-File", "$NarcRoot\run_narc.ps1", "-Config", $Config) | Out-Null
+        "-ExecutionPolicy", "Bypass", "-File", "$NarcRoot\run_narc.ps1", "-Config", $Config,
+        "-Set", "`"$set`"") | Out-Null
     Start-Sleep -Seconds 5
 }
 function Stop-Narc {

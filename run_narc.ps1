@@ -1,4 +1,18 @@
-param([string]$Config = "Debug")
+# Starts NARC to play: the Release build, the D3D11 back end, vertex programs
+# on the GPU, movies through the PVIDEO overlay (Data\FMV). Every RECOMP_
+# variable already in the environment is cleared first, so nothing left over
+# from an earlier session changes how it runs.
+#
+#   powershell -ExecutionPolicy Bypass -File C:\recomp\narc-recomp\run_narc.ps1
+#
+#   -Config Debug: build\Debug instead (rebuild it first; it goes stale).
+#   -Set "NAME=value;NAME=value": extra RECOMP_ settings, applied after the
+#        defaults (the test scripts pass theirs this way; tools\narc_drive.ps1).
+# The game's output goes to last_run.log.
+param([string]$Config = "Release", [string]$Set = "")
+
+Get-ChildItem Env:RECOMP_* | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+
 $env:RECOMP_VBLANK = "paced"
 $env:RECOMP_PB_EXEC = "1"
 $env:RECOMP_AC97_READY = "1"
@@ -9,14 +23,24 @@ $env:RECOMP_USB = "1"
 $env:RECOMP_CONTIG_AVOID_IMAGE = "1"
 $env:RECOMP_FB_VA = "0x8244C000"
 $env:RECOMP_FB_PITCH = "2560"
-Remove-Item Env:RECOMP_PB_WALK, Env:RECOMP_WATCHDOG_SECS, Env:RECOMP_FB_DUMP, Env:RECOMP_FB_DUMP_FLIPS, Env:RECOMP_FRAME_TRACE, Env:RECOMP_FRAME_TRACE_METHODS, Env:RECOMP_TEX_DUMP, Env:RECOMP_TEX_DUMP_EVERY, Env:RECOMP_FIND_NAN -ErrorAction SilentlyContinue
+$env:RECOMP_NV2A_D3D11 = "1"         # GPU back end
+$env:RECOMP_NV2A_GPU_VSH = "1"       # vertex programs on the GPU
+
+foreach ($kv in ($Set -split ';' | Where-Object { $_ -match '^RECOMP_\w+=' })) {
+    $name, $value = $kv -split '=', 2
+    Set-Item "Env:$name" $value
+}
+
 Set-Location C:\recomp\narc-recomp
+$exe = ".\build\$Config\narc_recomp.exe"
+if (-not (Test-Path $exe)) { throw "$exe not found: build the $Config configuration first." }
+Write-Host ("{0} (built {1:yyyy-MM-dd HH:mm})" -f (Resolve-Path $exe), (Get-Item $exe).LastWriteTime)
 # Written line by line (Out-File buffers), so a reader polling the log sees
 # each line as the game prints it.
 $w = New-Object IO.StreamWriter("$PWD\last_run.log", $false, (New-Object Text.UTF8Encoding($false)))
 $w.AutoFlush = $true
 try {
-    & ".\build\$Config\narc_recomp.exe" 2>&1 | ForEach-Object { $w.WriteLine("$_") }
+    & $exe 2>&1 | ForEach-Object { $w.WriteLine("$_") }
 } finally {
     $w.Close()
 }

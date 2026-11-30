@@ -9,7 +9,7 @@ param([int]$Count = 20, [string]$Config = "Release", [int]$HoldSeconds = 10, [sw
 
 . "$PSScriptRoot\tools\narc_drive.ps1"
 Set-Location $NarcRoot
-if ($Cpu) { Remove-Item Env:RECOMP_NV2A_D3D11 -ErrorAction SilentlyContinue } else { $env:RECOMP_NV2A_D3D11 = "1" }
+if ($Cpu) { $env:RECOMP_NV2A_D3D11 = "0" } else { $env:RECOMP_NV2A_D3D11 = "1" }
 
 $failed = 0
 $since = Get-Date
