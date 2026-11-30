@@ -26,6 +26,7 @@ $env:RECOMP_FB_VA = "0x8244C000"
 $env:RECOMP_FB_PITCH = "2560"
 $env:RECOMP_NV2A_D3D11 = "1"         # GPU back end
 $env:RECOMP_NV2A_GPU_VSH = "1"       # vertex programs on the GPU
+$env:RECOMP_NV2A_DIRECT_PRESENT = "1" # frames to the window from the GPU, no readback
 # Controller and mouse+keyboard together, merged into one pad (no switching).
 # Mouse+keyboard settings and key map: mkb.ini. F9 frees the mouse.
 $env:RECOMP_MKB = "1"
