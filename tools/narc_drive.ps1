@@ -72,6 +72,9 @@ function Start-Narc([string]$Config) {
     Remove-Item $NarcLog -ErrorAction SilentlyContinue
     $env:RECOMP_PAD_LIVE = $NarcLive
     $env:RECOMP_PB_REPORT_MS = "2000"           # the flip clock, see Current-Flips
+    # Driven runs leave the mouse alone (MKB hides and confines the pointer
+    # while the game is in front) unless the caller asked for it.
+    if (-not $env:RECOMP_MKB) { $env:RECOMP_MKB = "0" }
     # run_narc.ps1 clears the environment it inherits, so this session's
     # RECOMP_ settings (the pad file, capture trigger, D3D11 off for -Cpu...)
     # go over as -Set.
