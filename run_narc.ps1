@@ -35,6 +35,10 @@ $env:RECOMP_NV2A_FAST = "1"           # hardware raster and sampling, not bit-ex
 # Controller and mouse+keyboard together, merged into one pad (no switching).
 # Mouse+keyboard settings and key map: mkb.ini. F9 frees the mouse.
 $env:RECOMP_MKB = "1"
+# A stall of 8 s without a frame dumps every guest thread (waits, IRQL, DPC
+# queue, native stacks) to the log, once per stall: the intermittent early
+# hang has to be caught in normal play to be understood.
+$env:RECOMP_HANG_DUMP = "8"
 $env:RECOMP_MKB_INI = "C:\recomp\narc-recomp\mkb.ini"
 
 foreach ($kv in ($Set -split ';' | Where-Object { $_ -match '^RECOMP_\w+=' })) {

@@ -19,7 +19,8 @@ if (-not $GenDir) { $GenDir = Join-Path $root "src\recomp\gen" }
 $xbe = Join-Path $XboxRecomp "game_files\default.xbe"
 if (-not (Test-Path $xbe)) { throw "no $xbe (put the disc files in xboxrecomp\game_files)" }
 
-$pyArgs = @("-3", "-m", "tools.recomp", $xbe, "--all", "--split", "100", "--gen-dir", $GenDir, "--compact-dispatch")
+$pyArgs = @("-3", "-m", "tools.recomp", $xbe, "--all", "--split", "100", "--gen-dir", $GenDir, "--compact-dispatch",
+            "--native", (Join-Path $root "src\native\native.txt"))
 if (-not $NoOpt) { $pyArgs += "--opt" }
 Push-Location $XboxRecomp
 try {

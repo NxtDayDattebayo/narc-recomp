@@ -1,0 +1,11 @@
+# Native replacements (tools.recomp --native; implementations in narc_native.c).
+# sub_XXXXXXXX  name  [fpret] [edx]
+sub_001C3A10  xbx_mat34x44_mul
+sub_001CCE94  crt_ftol2  edx
+sub_0022AA60  d3dx_near_eps
+sub_0022C757  d3dx_vec3_transform_coord
+sub_0022C97E  d3dx_matrix_multiply
+sub_0022B322  d3dx_matrix_transpose
+sub_001B6AB0  xbx_quat_to_matrix
+sub_001B66B0  xbx_pose_blend
+sub_0022B38F  d3dx_matrix_inverse
