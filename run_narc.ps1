@@ -9,6 +9,7 @@
 #   powershell -ExecutionPolicy Bypass -File C:\recomp\narc-recomp\run_narc.ps1
 #
 #   -Config Debug: build\Debug instead (rebuild it first; it goes stale).
+#   $env:NARC_BUILD_DIR = "build32": run another build tree (see below).
 #   -Set "NAME=value;NAME=value": extra RECOMP_ settings, applied after the
 #        defaults (the test scripts pass theirs this way; tools\narc_drive.ps1).
 # The game's output goes to last_run.log.
@@ -42,7 +43,11 @@ foreach ($kv in ($Set -split ';' | Where-Object { $_ -match '^RECOMP_\w+=' })) {
 }
 
 Set-Location C:\recomp\narc-recomp
-$exe = ".\build\$Config\narc_recomp.exe"
+# NARC_BUILD_DIR picks another build tree (build32 = the Win32 build,
+# build_block = x64 with the guest block); the smoke and profile scripts
+# pass it through untouched.
+$buildDir = if ($env:NARC_BUILD_DIR) { $env:NARC_BUILD_DIR } else { "build" }
+$exe = ".\$buildDir\$Config\narc_recomp.exe"
 if (-not (Test-Path $exe)) { throw "$exe not found: build the $Config configuration first." }
 Write-Host ("{0} (built {1:yyyy-MM-dd HH:mm})" -f (Resolve-Path $exe), (Get-Item $exe).LastWriteTime)
 # Written line by line (Out-File buffers), so a reader polling the log sees

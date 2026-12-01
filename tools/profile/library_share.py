@@ -47,6 +47,13 @@ RANGES = [  # (lo, hi, origin), guest VAs
 LIBRARY = {"XAPI", "C runtime (LIBC/LIBCP)", "D3D8", "D3DX8", "XGRAPHICS", "DSOUND", "XMV",
            "XPP (USB/peripherals)", "DOLBY (DSP code)"}
 KICKOFF_SPIN = 0x001FFD30   # D3D's wait for the GPU: not work the CPU does
+# In a RECOMP_GUEST_BLOCK build KickOff's register polls are calls into the
+# runtime's device dispatch, so the wait shows up there instead: counted
+# with it. (A real register access elsewhere lands here too; on NARC's game
+# thread that is a rounding error next to the polling.)
+MMIO_WAIT = {"xbox_mmio_read", "_xbox_mmio_read", "xbox_aperture_host", "_xbox_aperture_host",
+             "aperture_load", "_aperture_load", "xbox_OhciRoute", "_xbox_OhciRoute",
+             "hc_for", "_hc_for", "nv2a_hook_mmio_route", "_nv2a_hook_mmio_route"}
 PREFERRED = 0x140000000
 
 
@@ -67,12 +74,19 @@ def main():
 
     data = json.load(open(a.samples))
     syms = []
-    pat = re.compile(r"^\s*0001:[0-9a-fA-F]{8}\s+(\S+)\s+([0-9a-fA-F]{16})\s+(.*)$")
+    pat = re.compile(r"^\s*0001:[0-9a-fA-F]{8}\s+(\S+)\s+([0-9a-fA-F]{8,16})\s+(.*)$")
+    preferred = PREFERRED
     for line in open(a.map, encoding="latin-1"):
+        pm = re.search(r"Preferred load address is ([0-9a-fA-F]+)", line)
+        if pm:
+            preferred = int(pm.group(1), 16)   # 0x140000000 x64, 0x400000 x86
         m = pat.match(line)
         if m:
             rest = m.group(3).split()
-            syms.append((int(m.group(2), 16) - PREFERRED, m.group(1), rest[-1] if rest else "?"))
+            name = m.group(1)
+            if name.startswith("_") and re.match(r"_(sub_|o_sub_|WinMain)", name):
+                name = name[1:]   # x86 C decoration
+            syms.append((int(m.group(2), 16) - preferred, name, rest[-1] if rest else "?"))
     syms.sort()
     rvas = [s[0] for s in syms]
     mods = data["modules"]
@@ -115,6 +129,8 @@ def main():
                 o = origin(va)
                 by_origin[o] += cyc
                 by_func[(o, name)] += cyc
+            elif name in MMIO_WAIT:
+                spin += cyc
             else:
                 by_origin["runtime (kernel/GPU/audio emulation)"] += cyc
                 by_func[("runtime", name + " (" + obj + ")")] += cyc
@@ -129,6 +145,8 @@ def main():
     work = total - spin
     print("game thread: %.1f%% of its samples are waits (KickOff spin, ntdll); shares below are of "
           "the remaining work" % (100.0 * spin / total))
+    print("game-thread work: %.1f Mcycles/s (divide by the frame rate for cycles per frame)"
+          % (work / data["duration"] / 1e6))
     guest = sum(v for k, v in by_origin.items() if k in LIBRARY or k.startswith("game") or k == "other guest")
     lib = sum(v for k, v in by_origin.items() if k in LIBRARY)
     print("\n== by origin (share of game-thread work) ==")
@@ -141,7 +159,7 @@ def main():
         print("%6.2f%%  %-40s %s" % (100.0 * v / work, n, o))
     if a.json:
         with open(a.json, "w") as fh:
-            json.dump({"work_cycles": work, "by_origin": by_origin,
+            json.dump({"work_cycles": work, "duration": data["duration"], "by_origin": by_origin,
                        "functions": [[o, n, v] for (o, n), v in sorted(by_func.items(), key=lambda kv: -kv[1])]},
                       fh, indent=1)
 

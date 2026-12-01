@@ -69,3 +69,6 @@ capture.trigger
 # OS
 Thumbs.db
 .DS_Store
+
+# Other build trees (Win32: build32, x64 guest block: build_block)
+build*/

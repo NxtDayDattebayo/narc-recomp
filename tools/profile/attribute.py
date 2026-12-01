@@ -11,14 +11,20 @@ data = json.load(open(sys.argv[1]))
 PREFERRED = 0x140000000
 
 syms = []  # (rva, name, obj)
-pat = re.compile(r"^\s*0001:[0-9a-fA-F]{8}\s+(\S+)\s+([0-9a-fA-F]{16})\s+(.*)$")
+pat = re.compile(r"^\s*0001:[0-9a-fA-F]{8}\s+(\S+)\s+([0-9a-fA-F]{8,16})\s+(.*)$")
 for line in open(sys.argv[2], encoding="latin-1"):
+    pm = re.search(r"Preferred load address is ([0-9a-fA-F]+)", line)
+    if pm:
+        PREFERRED = int(pm.group(1), 16)   # 0x140000000 x64, 0x400000 x86
     m = pat.match(line)
     if not m:
         continue
     rest = m.group(3).split()
     obj = rest[-1] if rest else "?"
-    syms.append((int(m.group(2), 16) - PREFERRED, m.group(1), obj))
+    name = m.group(1)
+    if name.startswith("_") and re.match(r"_(sub_|WinMain|main\b)", name):
+        name = name[1:]   # x86 C decoration
+    syms.append((int(m.group(2), 16) - PREFERRED, name, obj))
 syms.sort()
 rvas = [s[0] for s in syms]
 

@@ -20,6 +20,13 @@ CONTEXT_CONTROL = 0x100001
 CTX_SIZE = 1232
 CTX_FLAGS_OFF = 0x30
 CTX_RIP_OFF = 0xF8
+# A 32-bit game (the Win32 build) under WOW64: its own context, not the
+# 64-bit one (which would show only the WOW64 transition code).
+TH32CS_SNAPMODULE32 = 0x10
+WOW64_CONTEXT_CONTROL = 0x10001
+WOW64_CTX_SIZE = 0x2CC
+WOW64_CTX_EIP_OFF = 0xB8
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 
 
 class THREADENTRY32(ctypes.Structure):
@@ -51,6 +58,18 @@ k32.SuspendThread.argtypes = [wt.HANDLE]
 k32.ResumeThread.argtypes = [wt.HANDLE]
 k32.QueryThreadCycleTime.argtypes = [wt.HANDLE, ctypes.POINTER(ctypes.c_uint64)]
 k32.CloseHandle.argtypes = [wt.HANDLE]
+k32.Wow64GetThreadContext.argtypes = [wt.HANDLE, ctypes.c_void_p]
+k32.IsWow64Process.argtypes = [wt.HANDLE, ctypes.POINTER(wt.BOOL)]
+k32.OpenProcess.restype = wt.HANDLE
+
+
+def is_wow64(pid):
+    h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    b = wt.BOOL(0)
+    if h:
+        k32.IsWow64Process(h, ctypes.byref(b))
+        k32.CloseHandle(h)
+    return bool(b.value)
 ntdll = ctypes.WinDLL("ntdll")
 ntdll.NtQueryInformationThread.argtypes = [wt.HANDLE, ctypes.c_int, ctypes.c_void_p, wt.ULONG, ctypes.c_void_p]
 THREAD_QUERY_INFORMATION = 0x0040
@@ -95,7 +114,7 @@ def threads_of(pid):
 
 
 def modules_of(pid):
-    snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, pid)
+    snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid)
     e = MODULEENTRY32W(); e.dwSize = ctypes.sizeof(e)
     out = []
     ok = k32.Module32FirstW(snap, ctypes.byref(e))
@@ -128,6 +147,9 @@ def main():
     time.sleep(delay)
 
     mods = modules_of(pid)
+    wow = is_wow64(pid)
+    if wow:
+        print("32-bit process: sampling its WOW64 context", flush=True)
     raw = (ctypes.c_char * (CTX_SIZE + 16))()
     addr = (ctypes.addressof(raw) + 15) & ~15
     handles, last_cyc, starts = {}, {}, {}
@@ -158,12 +180,19 @@ def main():
                 continue  # waited the whole interval
             if k32.SuspendThread(h) == 0xFFFFFFFF:
                 continue
-            ctypes.c_uint32.from_address(addr + CTX_FLAGS_OFF).value = CONTEXT_CONTROL
-            ok = k32.GetThreadContext(h, addr)
+            if wow:
+                ctypes.c_uint32.from_address(addr).value = WOW64_CONTEXT_CONTROL
+                ok = k32.Wow64GetThreadContext(h, addr)
+            else:
+                ctypes.c_uint32.from_address(addr + CTX_FLAGS_OFF).value = CONTEXT_CONTROL
+                ok = k32.GetThreadContext(h, addr)
             k32.ResumeThread(h)
             if not ok:
                 continue
-            rip = ctypes.c_uint64.from_address(addr + CTX_RIP_OFF).value
+            if wow:
+                rip = ctypes.c_uint32.from_address(addr + WOW64_CTX_EIP_OFF).value
+            else:
+                rip = ctypes.c_uint64.from_address(addr + CTX_RIP_OFF).value
             s = samples.setdefault((tid, rip), [0, 0])
             s[0] += 1; s[1] += dc
             n += 1

@@ -83,6 +83,19 @@ extern RECOMP_TLS int g_fp_cmp;
 extern RECOMP_TLS RecompXmm g_xmm0, g_xmm1, g_xmm2, g_xmm3;
 extern RECOMP_TLS RecompXmm g_xmm4, g_xmm5, g_xmm6, g_xmm7;
 extern ptrdiff_t g_xbox_mem_offset;
+/* The host context's instruction and stack pointers, and where the exe's
+ * code lives, for the crash report: x64 or x86. */
+#if defined(_M_X64) || defined(__x86_64__)
+#define CTX_IP(c) ((c)->Rip)
+#define CTX_SP(c) ((c)->Rsp)
+#define NATIVE_IMAGE_LO 0x140000000ULL
+#define NATIVE_IMAGE_HI 0x150000000ULL
+#else
+#define CTX_IP(c) ((c)->Eip)
+#define CTX_SP(c) ((c)->Esp)
+#define NATIVE_IMAGE_LO 0x00400000ULL
+#define NATIVE_IMAGE_HI 0x10000000ULL
+#endif
 
 /* ── XBE Constants ─────────────────────────────────────────── */
 
@@ -339,7 +352,7 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
             return EXCEPTION_CONTINUE_EXECUTION;
 
         fprintf(stderr, "[CRASH] Access violation at RIP=0x%llX, fault addr=0x%llX (%s)\n",
-            (unsigned long long)ep->ContextRecord->Rip,
+            (unsigned long long)CTX_IP(ep->ContextRecord),
             (unsigned long long)fault_addr,
             ep->ExceptionRecord->ExceptionInformation[0] ? "write" : "read");
         fprintf(stderr, "  Xbox regs: eax=0x%08X ecx=0x%08X edx=0x%08X esp=0x%08X\n",
@@ -348,7 +361,7 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
             g_ebx, g_esi, g_edi);
         fprintf(stderr, "  Xbox VA of fault: 0x%08X\n",
             (uint32_t)(fault_addr - (uintptr_t)g_xbox_mem_offset));
-        print_guest_context((void *)ep->ContextRecord->Rip);
+        print_guest_context((void *)CTX_IP(ep->ContextRecord));
 
         /*
          * TODO: Add game-specific diagnostics here. Examples:
@@ -364,10 +377,10 @@ static LONG CALLBACK veh_handler(PEXCEPTION_POINTERS ep)
 
         /* Print native stack return addresses for debugging */
         {
-            uintptr_t *sp = (uintptr_t *)ep->ContextRecord->Rsp;
+            uintptr_t *sp = (uintptr_t *)CTX_SP(ep->ContextRecord);
             fprintf(stderr, "  Native stack (first 8 return addrs):\n");
             for (int i = 0; i < 64 && sp[i]; i++) {
-                if (sp[i] >= 0x140000000ULL && sp[i] < 0x150000000ULL) {
+                if ((uint64_t)sp[i] >= NATIVE_IMAGE_LO && (uint64_t)sp[i] < NATIVE_IMAGE_HI) {
                     fprintf(stderr, "    [%d] 0x%llX\n", i, (unsigned long long)sp[i]);
                 }
             }
