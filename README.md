@@ -91,11 +91,12 @@ SAVE/LOAD) and it comes back whenever you load that save.
 - The loading screen shows black for a few seconds before a level fades in.
 - Two camera files (`.CAM`) the game asks for aren't on the disc dump used here. The
   game carries on without them.
-- **PlayStation Vita:** a feasibility study (no port) estimated the recompiled code
-  at about 15 MB of ARM code and the memory footprint at about 130–190 MB, which
-  fits. Speed is the problem: even with xboxrecomp's speed-oriented `--opt` code
-  generator, static estimates put the game thread at roughly 4–18 fps on the 444 MHz
-  Cortex-A9. A benchmark on real hardware will decide whether a port is attempted.
+- **Vita port: stopped.** Code size (about 15 MB of ARM) and memory (about
+  130–190 MB) would fit, but speed doesn't. A benchmark on a real Vita ran NARC's
+  hottest functions about 32× slower than on the PC, which puts the game thread
+  alone at about 15 fps, with nothing left for GPU or audio emulation. See
+  [the benchmark results](https://github.com/BreadManRising/xboxrecomp/blob/feat/nv2a-d3d11-backend/docs/technical/opt-mode.md#vita-hardware-benchmark-narc-2026-12-01)
+  in the private xboxrecomp fork.
 
 ## License
 
