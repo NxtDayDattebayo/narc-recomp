@@ -139,6 +139,55 @@ NM_INLINE float nm_quat_to_mat44_x87(float *m, const float *q, float one)
     return z2f;
 }
 
+/* sub_001C36A0: engine 3x3 inverse by cofactors, x87. Writes nothing (and
+ * returns 0) when |det| < eps; a NaN determinant still writes. */
+NM_INLINE int nm_mat33_inverse_x87(float *out, const float *m, float eps, float one)
+{
+    nmath_t d = (((nmath_t)m[4] * m[8] - (nmath_t)m[7] * m[5]) * m[0]
+               - ((nmath_t)m[3] * m[8] - (nmath_t)m[6] * m[5]) * m[1])
+               + ((nmath_t)m[7] * m[3] - (nmath_t)m[6] * m[4]) * m[2];
+    nmath_t a = d < 0 ? -d : d, inv;
+    float o[9];
+    if (a < (nmath_t)eps)
+        return 0;
+    inv = (nmath_t)one / d;
+    o[0] = (float)(((nmath_t)m[4] * m[8] - (nmath_t)m[7] * m[5]) * inv);
+    o[1] = (float)-(((nmath_t)m[1] * m[8] - (nmath_t)m[7] * m[2]) * inv);
+    o[2] = (float)(((nmath_t)m[1] * m[5] - (nmath_t)m[2] * m[4]) * inv);
+    o[3] = (float)-(((nmath_t)m[3] * m[8] - (nmath_t)m[6] * m[5]) * inv);
+    o[4] = (float)(((nmath_t)m[0] * m[8] - (nmath_t)m[6] * m[2]) * inv);
+    o[5] = (float)-(((nmath_t)m[0] * m[5] - (nmath_t)m[3] * m[2]) * inv);
+    o[6] = (float)(((nmath_t)m[7] * m[3] - (nmath_t)m[6] * m[4]) * inv);
+    o[7] = (float)-(((nmath_t)m[7] * m[0] - (nmath_t)m[6] * m[1]) * inv);
+    o[8] = (float)(((nmath_t)m[4] * m[0] - (nmath_t)m[3] * m[1]) * inv);
+    memcpy(out, o, sizeof o);
+    return 1;
+}
+
+/* sub_001C35C0: engine 3x3 product out = A * B, x87, rows of A:
+ * out[r][j] = (B[2][j]A[r][2] + B[1][j]A[r][1]) + B[0][j]A[r][0]. May alias. */
+NM_INLINE void nm_mat33_mul_x87(float *out, const float *a, const float *b)
+{
+    float o[9];
+    int r, j;
+    for (r = 0; r < 3; r++)
+        for (j = 0; j < 3; j++)
+            o[r * 3 + j] = (float)(((nmath_t)b[6 + j] * a[r * 3 + 2] + (nmath_t)b[3 + j] * a[r * 3 + 1])
+                                   + (nmath_t)b[j] * a[r * 3]);
+    memcpy(out, o, sizeof o);
+}
+
+/* sub_001C3640: a 3x3 into the rotation part of an otherwise zero 4x4,
+ * [15] = 1 (row 3's translation stays 0). */
+NM_INLINE void nm_mat33_to_44(float *out, const float *m)
+{
+    memset(out, 0, 64);
+    memcpy(out, m, 12);
+    memcpy(out + 4, m + 3, 12);
+    memcpy(out + 8, m + 6, 12);
+    out[15] = 1.0f;
+}
+
 /* _ftol2 (sub_001CCE94): the CRT's float-to-int64 conversion, truncating
  * toward zero; out of range or NaN gives the integer indefinite. (The CRT
  * rounds with fistp under the current RC and corrects toward zero; for any

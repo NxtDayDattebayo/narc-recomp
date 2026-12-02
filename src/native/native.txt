@@ -9,3 +9,8 @@ sub_0022B322  d3dx_matrix_transpose
 sub_001B6AB0  xbx_quat_to_matrix
 sub_001B66B0  xbx_pose_blend
 sub_0022B38F  d3dx_matrix_inverse
+sub_001B72B0  xbx_skeleton_pose
+sub_001BFC40  xbx_particle_quads
+sub_001C63E0  narc_default_setup
+sub_000E51E0  env_grid_shell_iter_ctor
+sub_000E5390  env_grid_shell_iter_next
