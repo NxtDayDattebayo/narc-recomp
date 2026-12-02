@@ -20,7 +20,9 @@ $xbe = Join-Path $XboxRecomp "game_files\default.xbe"
 if (-not (Test-Path $xbe)) { throw "no $xbe (put the disc files in xboxrecomp\game_files)" }
 
 $pyArgs = @("-3", "-m", "tools.recomp", $xbe, "--all", "--split", "100", "--gen-dir", $GenDir, "--compact-dispatch",
-            "--native", (Join-Path $root "src\native\native.txt"))
+            "--native", (Join-Path $root "src\native\native.txt"),
+            # entry/exit hooks on the guest's GPU waits, timed as spin by the frame log
+            "--trace-functions", (Join-Path $root "src\native\spin_functions.json"))
 if (-not $NoOpt) { $pyArgs += "--opt" }
 Push-Location $XboxRecomp
 try {

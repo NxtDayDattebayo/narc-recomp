@@ -28,6 +28,7 @@ import argparse
 import bisect
 import json
 import re
+import sys
 from collections import defaultdict
 
 RANGES = [  # (lo, hi, origin), guest VAs
@@ -70,6 +71,7 @@ def main():
     ap.add_argument("map")
     ap.add_argument("--top", type=int, default=40)
     ap.add_argument("--json", help="write the per-function table here")
+    ap.add_argument("--waits", action="store_true", help="also print the game thread's waits by kind")
     a = ap.parse_args()
 
     data = json.load(open(a.samples))
@@ -114,6 +116,7 @@ def main():
     by_origin = defaultdict(int)
     by_func = defaultdict(int)
     total = spin = 0
+    waits = defaultdict(int)        # --waits: the wait split by kind
     for tid, rip, cnt, cyc in data["samples"]:
         if tid != main_tid:
             continue
@@ -125,12 +128,14 @@ def main():
                 va = int(m.group(1), 16)
                 if va == KICKOFF_SPIN:
                     spin += cyc
+                    waits["KickOff spin (sub_%08X)" % va] += cyc
                     continue
                 o = origin(va)
                 by_origin[o] += cyc
                 by_func[(o, name)] += cyc
             elif name in MMIO_WAIT:
                 spin += cyc
+                waits["device register polls (" + name + ")"] += cyc
             else:
                 by_origin["runtime (kernel/GPU/audio emulation)"] += cyc
                 by_func[("runtime", name + " (" + obj + ")")] += cyc
@@ -138,11 +143,16 @@ def main():
             mod = module_of(rip)
             if mod.lower() == "ntdll.dll":
                 spin += cyc        # waits and yields
+                waits["ntdll (kernel waits, sleeps, yields)"] += cyc
                 continue
             by_origin["runtime DLLs (" + mod + ")" if mod.lower().startswith(("ucrt", "vcruntime"))
                       else "other DLLs"] += cyc
             by_func[("dll", mod)] += cyc
     work = total - spin
+    if a.waits:
+        print("game-thread waits (share of all its samples):")
+        for k, v in sorted(waits.items(), key=lambda kv: -kv[1]):
+            print("  %6.2f%%  %s" % (100.0 * v / max(total, 1), k))
     print("game thread: %.1f%% of its samples are waits (KickOff spin, ntdll); shares below are of "
           "the remaining work" % (100.0 * spin / total))
     print("game-thread work: %.1f Mcycles/s (divide by the frame rate for cycles per frame)"

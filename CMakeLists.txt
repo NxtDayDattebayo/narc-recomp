@@ -50,14 +50,15 @@ file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
 
 # Core game sources
 set(GAME_SOURCES
-    src/main.c
     src/recomp_manual.c
     src/native/narc_native.c   # native replacements (src/native/native.txt)
-    src/narc.rc         # icon
-    # Add game-specific sources here, e.g.:
-    # src/asset_loader.c
-    # src/custom_renderer.c
+    src/narc_boot.c            # the boot sequence every host shares
 )
+if(WIN32)
+    list(APPEND GAME_SOURCES src/main.c src/narc.rc)   # WinMain, crash handler, icon
+else()
+    list(APPEND GAME_SOURCES src/main_port.c)          # Linux (headless) and the Vita
+endif()
 
 # The recomp pipeline also generates a dispatch header and function declarations.
 # These are included by the generated .c files:
@@ -65,7 +66,10 @@ set(GAME_SOURCES
 #   src/recomp/recomp_dispatch.h     - binary search dispatch table
 #   src/recomp/recomp_types.h        - register model, ICALL macros, MEM helpers
 
-add_executable(${PROJECT_NAME} WIN32
+if(WIN32)
+    set(NARC_EXE_KIND WIN32)
+endif()
+add_executable(${PROJECT_NAME} ${NARC_EXE_KIND}
     ${GAME_SOURCES}
     ${RECOMP_GEN_SOURCES}
 )
@@ -115,16 +119,50 @@ if(MSVC)
     target_compile_options(${PROJECT_NAME} PRIVATE /bigobj)
 endif()
 
+# ── PS Vita (vitasdk) ───────────────────────────────────────────
+#
+#   cmake -S <narc-recomp> -B ~/narc-vita/build #         -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+#   make -C ~/narc-vita/build            -> narc.vpk (title NARC00001)
+#
+# The guest block (128 MB), --opt code with RO_ASSUME_NO_PC24, all natives on,
+# the null GPU; data, saves and log under ux0:data/NARC00001/ (main_port.c).
+if(VITA)
+    include("${VITASDK}/share/vita.cmake" REQUIRED)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE RO_ASSUME_NO_PC24)
+    target_compile_options(${PROJECT_NAME} PRIVATE -ffp-contract=off -mfpu=neon -mfloat-abi=hard -Wno-unused)
+    # every allocation is counted (plat_vita.c); the frame log shows the rate
+    target_link_options(${PROJECT_NAME} PRIVATE
+        -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free)
+    target_link_libraries(${PROJECT_NAME} PRIVATE
+        SceLibKernel_stub SceKernelThreadMgr_stub SceSysmem_stub ScePower_stub
+        SceCtrl_stub SceAudio_stub SceRtc_stub SceAppMgr_stub SceSysmodule_stub m)
+    set(VITA_TITLEID "NARC00001")
+    set(VITA_APP_NAME "NARC")
+    set(VITA_VERSION "01.00")
+    # ATTRIBUTE2=12: the extended memory budget (the guest block alone is 128 MB)
+    set(VITA_MKSFOEX_FLAGS "${VITA_MKSFOEX_FLAGS} -d ATTRIBUTE2=12")
+    vita_create_self(narc.self ${PROJECT_NAME} UNSAFE)
+    set(NARC_VITA_ICON "$ENV{HOME}/narc-vita/sce_sys/icon0.png" CACHE FILEPATH "VPK icon (64x64 PNG)")
+    if(EXISTS "${NARC_VITA_ICON}")
+        vita_create_vpk(narc.vpk ${VITA_TITLEID} narc.self VERSION ${VITA_VERSION} NAME ${VITA_APP_NAME}
+                        FILE ${NARC_VITA_ICON} sce_sys/icon0.png)
+    else()
+        vita_create_vpk(narc.vpk ${VITA_TITLEID} narc.self VERSION ${VITA_VERSION} NAME ${VITA_APP_NAME})
+    endif()
+endif()
+
 # ── Game-specific additions ─────────────────────────────────────
 #
 # The exe looks for the disc files in a game folder beside it (or
 # RECOMP_GAME_DIR). Each build output gets that folder as a junction to these.
 set(NARC_GAME_FILES "${XBOXRECOMP_DIR}/game_files" CACHE PATH
     "NARC's disc files (default.xbe, Data), linked as <exe dir>/game")
+if(WIN32)
 add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
     COMMAND ${CMAKE_COMMAND} -DLINK=$<TARGET_FILE_DIR:${PROJECT_NAME}>/game
             -DTARGET=${NARC_GAME_FILES} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/link_game.cmake
     VERBATIM)
+endif()
 
 #
 # Add any game-specific libraries, loaders, or custom renderers below.

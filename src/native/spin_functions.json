@@ -1,0 +1,3 @@
+{
+  "0x001FFD30": "D3D8::CDevice_KickOff (waits on the GPU: the frame log counts it as spin)"
+}
