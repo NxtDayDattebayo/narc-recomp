@@ -133,11 +133,27 @@ if(VITA)
     # every allocation is counted (plat_vita.c); the frame log shows the rate
     target_link_options(${PROJECT_NAME} PRIVATE
         -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free)
+    # the log and the status screen (src/vita_status.c): stdout and stderr go
+    # straight to the card through sceIo, a line at a time
+    target_sources(${PROJECT_NAME} PRIVATE src/vita_status.c)
+    target_link_options(${PROJECT_NAME} PRIVATE
+        -Wl,--wrap=printf -Wl,--wrap=fprintf -Wl,--wrap=vprintf -Wl,--wrap=vfprintf
+        -Wl,--wrap=puts -Wl,--wrap=fputs -Wl,--wrap=fputc -Wl,--wrap=putchar
+        -Wl,--wrap=fwrite -Wl,--wrap=fflush)
     target_link_libraries(${PROJECT_NAME} PRIVATE
         SceLibKernel_stub SceKernelThreadMgr_stub SceSysmem_stub ScePower_stub
-        SceCtrl_stub SceAudio_stub SceRtc_stub SceAppMgr_stub SceSysmodule_stub m)
-    set(VITA_TITLEID "NARC00001")
-    set(VITA_APP_NAME "NARC")
+        SceCtrl_stub SceAudio_stub SceRtc_stub SceAppMgr_stub SceSysmodule_stub
+        SceDisplay_stub m)
+    # NARC00002 is the test build: its own bubble and its own data folder
+    # (ux0:data/NARC00002/), so it installs beside NARC00001.
+    set(NARC_VITA_TITLEID "NARC00001" CACHE STRING "Vita title ID; also names ux0:data/<id>/")
+    set(VITA_TITLEID "${NARC_VITA_TITLEID}")
+    if(NARC_VITA_TITLEID STREQUAL "NARC00001")
+        set(VITA_APP_NAME "NARC")
+    else()
+        set(VITA_APP_NAME "NARC (${NARC_VITA_TITLEID})")
+    endif()
+    target_compile_definitions(${PROJECT_NAME} PRIVATE NARC_VITA_TITLEID="${NARC_VITA_TITLEID}")
     set(VITA_VERSION "01.00")
     # ATTRIBUTE2=12: the extended memory budget (the guest block alone is 128 MB)
     set(VITA_MKSFOEX_FLAGS "${VITA_MKSFOEX_FLAGS} -d ATTRIBUTE2=12")

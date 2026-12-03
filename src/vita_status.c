@@ -1,0 +1,332 @@
+/*
+ * vita_status.c -- seeing a run on the PS Vita before there is a picture.
+ *
+ * Log: every stdout/stderr write in the program (printf, fprintf,
+ * puts, fputs, fputc, putchar, fwrite are wrapped at link time) goes
+ * straight to ux0:data/<title>/log.txt with sceIoWrite, a line at a time, no
+ * stdio buffering between the call and the card. The first line is written
+ * before anything else is set up, so an empty log means main never ran.
+ *
+ * Status screen: the null GPU draws nothing, so a thread draws text into a
+ * display framebuffer of its own (sceDisplaySetFrameBuf) four times a
+ * second: boot stage, uptime, flips, game-thread ms per frame, the scene, the
+ * audio path, and the last log lines. It also writes a heartbeat line to the
+ * log every 2 s, keeps the Vita from sleeping, and exits cleanly when START
+ * and SELECT are held for 3 s.
+ */
+#if defined(__vita__)
+#include <psp2/display.h>
+#include <psp2/ctrl.h>
+#include <psp2/power.h>
+#include <psp2/io/fcntl.h>
+#include <psp2/kernel/sysmem.h>
+#include <psp2/kernel/processmgr.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "kernel.h"
+#include "platform/plat.h"
+#include "vita_font.h"
+
+/* ---- the log --------------------------------------------------------------- */
+
+#define LAST_LINES 40
+#define LINE_MAX_ 160
+static SceUID s_fd = -1;
+static plat_rwlock s_lock = PLAT_RWLOCK_INIT;
+static char s_line[LINE_MAX_ * 4];
+static size_t s_line_len;
+static char s_last[LAST_LINES][LINE_MAX_];
+static unsigned s_last_n;                 /* lines written so far */
+static uint64_t s_t0_us;
+
+static void line_done(void)
+{
+    char *dst = s_last[s_last_n % LAST_LINES];
+    size_t n = s_line_len < LINE_MAX_ - 1 ? s_line_len : LINE_MAX_ - 1;
+    if (s_fd >= 0)
+        sceIoWrite(s_fd, s_line, (SceSize)s_line_len);
+    memcpy(dst, s_line, n);
+    if (n && dst[n - 1] == '\n') n--;
+    dst[n] = '\0';
+    s_last_n++;
+    s_line_len = 0;
+}
+
+/* Append text; each completed line goes to the card at once. */
+void vlog_write(const char *p, size_t n)
+{
+    size_t i;
+    plat_rwlock_lock(&s_lock);
+    for (i = 0; i < n; i++) {
+        s_line[s_line_len++] = p[i];
+        if (p[i] == '\n' || s_line_len == sizeof s_line)
+            line_done();
+    }
+    plat_rwlock_unlock(&s_lock);
+}
+
+static void vlog_printf(const char *fmt, ...)
+{
+    char buf[512];
+    va_list ap;
+    int n;
+    va_start(ap, fmt);
+    n = vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    if (n > 0)
+        vlog_write(buf, (size_t)(n < (int)sizeof buf ? n : (int)sizeof buf - 1));
+}
+
+void vlog_open(const char *dir)
+{
+    char path[256];
+    snprintf(path, sizeof path, "%s/log.txt", dir);
+    s_fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
+    s_t0_us = sceKernelGetProcessTimeWide();
+    vlog_printf("[BOOT] NARC %s: main entered (log %s)\n", NARC_VITA_TITLEID, s_fd >= 0 ? "open" : "FAILED");
+}
+
+/* stdout and stderr, wherever the program writes them (link: --wrap). */
+static int is_std(FILE *f) { return f && (fileno(f) == 1 || fileno(f) == 2); }
+
+int __real_vfprintf(FILE *f, const char *fmt, va_list ap);
+int __real_fputs(const char *s, FILE *f);
+int __real_fputc(int c, FILE *f);
+size_t __real_fwrite(const void *p, size_t sz, size_t n, FILE *f);
+int __real_fflush(FILE *f);
+
+/* vitasdk's newlib has no C99 length modifiers ("%zu" printed "zu"): size_t
+ * and ptrdiff_t are 32-bit here, so drop z and t from each conversion. */
+static const char *fix_format(const char *fmt, char *out, size_t cap)
+{
+    size_t o = 0;
+    int in_conv = 0;
+    if (!strpbrk(fmt, "zt"))
+        return fmt;
+    for (; *fmt && o + 1 < cap; fmt++) {
+        char c = *fmt;
+        if (!in_conv) {
+            if (c == '%') in_conv = 1;
+        } else if (c == '%' && fmt[-1] == '%') {
+            in_conv = 0;
+        } else if (c == 'z' || c == 't') {
+            continue;
+        } else if (strchr("diouxXcspfFeEgGaAn", c)) {
+            in_conv = 0;
+        }
+        out[o++] = c;
+    }
+    out[o] = '\0';
+    return out;
+}
+
+int __wrap_vfprintf(FILE *f, const char *fmt, va_list ap)
+{
+    char buf[1024], fbuf[512];
+    int n;
+    fmt = fix_format(fmt, fbuf, sizeof fbuf);
+    if (!is_std(f))
+        return __real_vfprintf(f, fmt, ap);
+    n = vsnprintf(buf, sizeof buf, fmt, ap);
+    if (n > 0)
+        vlog_write(buf, (size_t)(n < (int)sizeof buf ? n : (int)sizeof buf - 1));
+    return n;
+}
+int __wrap_fprintf(FILE *f, const char *fmt, ...)
+{
+    va_list ap;
+    int n;
+    va_start(ap, fmt);
+    n = __wrap_vfprintf(f, fmt, ap);
+    va_end(ap);
+    return n;
+}
+int __wrap_vprintf(const char *fmt, va_list ap) { return __wrap_vfprintf(stdout, fmt, ap); }
+int __wrap_printf(const char *fmt, ...)
+{
+    va_list ap;
+    int n;
+    va_start(ap, fmt);
+    n = __wrap_vfprintf(stdout, fmt, ap);
+    va_end(ap);
+    return n;
+}
+int __wrap_fputs(const char *s, FILE *f)
+{
+    if (!is_std(f))
+        return __real_fputs(s, f);
+    vlog_write(s, strlen(s));
+    return 1;
+}
+int __wrap_puts(const char *s)
+{
+    vlog_write(s, strlen(s));
+    vlog_write("\n", 1);
+    return 1;
+}
+int __wrap_fputc(int c, FILE *f)
+{
+    char ch = (char)c;
+    if (!is_std(f))
+        return __real_fputc(c, f);
+    vlog_write(&ch, 1);
+    return c;
+}
+int __wrap_putchar(int c) { char ch = (char)c; vlog_write(&ch, 1); return c; }
+size_t __wrap_fwrite(const void *p, size_t sz, size_t n, FILE *f)
+{
+    if (!is_std(f))
+        return __real_fwrite(p, sz, n, f);
+    vlog_write((const char *)p, sz * n);
+    return n;
+}
+int __wrap_fflush(FILE *f)
+{
+    if (f && is_std(f))
+        return 0;                        /* every line is already on the card */
+    return __real_fflush(f);
+}
+
+/* ---- the status screen ------------------------------------------------------ */
+
+#define FB_W 960
+#define FB_H 544
+static uint32_t *s_fb;
+
+static void glyph(int x, int y, unsigned char c, int scale, uint32_t col)
+{
+    int r, b, sx, sy;
+    for (r = 0; r < 8; r++) {
+        unsigned char bits = s_vita_font[c][r];
+        for (b = 0; b < 8; b++) {
+            if (!(bits & (0x80 >> b)))
+                continue;
+            for (sy = 0; sy < scale; sy++)
+                for (sx = 0; sx < scale; sx++) {
+                    int px = x + b * scale + sx, py = y + r * scale + sy;
+                    if (px < FB_W && py < FB_H)
+                        s_fb[py * FB_W + px] = col;
+                }
+        }
+    }
+}
+
+static void text(int col, int row, int scale, uint32_t color, const char *fmt, ...)
+{
+    char buf[256];
+    va_list ap;
+    int i, max = FB_W / (8 * scale) - col;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    for (i = 0; buf[i] && i < max; i++)
+        glyph((col + i) * 8 * scale, row * 8 * scale, (unsigned char)buf[i], scale, color);
+}
+
+int xa2_is_active(void);   /* the APU's audio device (apu_vita.c) */
+
+static const char *audio_path(void)
+{
+    if (xa2_is_active())
+        return "APU emulation -> sceAudioOut (RECOMP_APU_OUT=1)";
+    if (getenv("RECOMP_AC97_READY"))
+        return "APU emulation, no output (silent)";
+    return "none (silent)";
+}
+
+#define WHITE  0xFFFFFFFFu
+#define GREEN  0xFF60FF60u   /* A8B8G8R8 */
+#define YELLOW 0xFF40FFFFu
+#define GREY   0xFFA0A0A0u
+
+static int status_thread(void *arg)
+{
+    SceUID blk;
+    void *base = NULL;
+    SceDisplayFrameBuf fb;
+    uint64_t next_hb = 0, combo_since = 0;
+    (void)arg;
+
+    blk = sceKernelAllocMemBlock("narc_status_fb", SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
+                                 0x200000 /* 960x544x4 rounded to 256 KB */, NULL);
+    if (blk >= 0 && sceKernelGetMemBlockBase(blk, &base) >= 0) {
+        s_fb = (uint32_t *)base;
+        memset(&fb, 0, sizeof fb);
+        fb.size = sizeof fb;
+        fb.base = base;
+        fb.pitch = FB_W;
+        fb.pixelformat = SCE_DISPLAY_PIXELFORMAT_A8B8G8R8;
+        fb.width = FB_W;
+        fb.height = FB_H;
+        sceDisplaySetFrameBuf(&fb, SCE_DISPLAY_SETBUF_NEXTFRAME);
+    } else {
+        fprintf(stderr, "[STATUS] no display framebuffer (0x%08X): log only\n", (unsigned)blk);
+    }
+
+    for (;;) {
+        uint64_t now = sceKernelGetProcessTimeWide();
+        double up = (double)(now - s_t0_us) / 1e6;
+        const char *stage = "?", *scene = "?";
+        uint32_t flips = 0;
+        float work = 0, wall = 0;
+        SceCtrlData pad;
+
+        xbox_StatusSnapshot(&stage, &scene, &flips, &work, &wall);
+
+        /* the Vita must not sleep or blank the screen during a blind run */
+        sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND);
+        sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_OLED_OFF);
+
+        if (now >= next_hb) {
+            fprintf(stderr, "[HB] %.0f s  stage %s  scene %s  flips %u  game thread %.1f ms/frame\n",
+                    up, stage, scene, flips, work);
+            next_hb = now + 2000000;
+        }
+
+        memset(&pad, 0, sizeof pad);
+        sceCtrlPeekBufferPositive(0, &pad, 1);
+        if ((pad.buttons & SCE_CTRL_START) && (pad.buttons & SCE_CTRL_SELECT)) {
+            if (!combo_since)
+                combo_since = now;
+            else if (now - combo_since >= 3000000) {
+                fprintf(stderr, "[EXIT] START+SELECT held 3 s: exiting at %.0f s, stage %s, %u flips\n",
+                        up, stage, flips);
+                sceKernelExitProcess(0);
+            }
+        } else {
+            combo_since = 0;
+        }
+
+        if (s_fb) {
+            unsigned i, first;
+            int row = 15;                         /* scale-1 rows 15..67 */
+            memset(s_fb, 0, FB_W * FB_H * 4);
+            text(1, 0, 2, GREEN, "NARC %s  -  bring-up (no picture yet)", NARC_VITA_TITLEID);
+            text(1, 1, 2, WHITE, "up %.0f s   stage: %s", up, stage);
+            text(1, 2, 2, WHITE, "scene: %s   flips: %u", scene, flips);
+            text(1, 3, 2, WHITE, "game thread: %.1f ms/frame  (frame %.1f ms)", work, wall);
+            text(1, 4, 2, WHITE, "audio: %s", audio_path());
+            text(1, 5, 2, WHITE, "natives: %s", getenv("RECOMP_NATIVE") ? getenv("RECOMP_NATIVE") : "all on");
+            text(1, 6, 2, combo_since ? YELLOW : GREY, "hold START+SELECT 3 s to exit%s",
+                 combo_since ? "  ..." : "");
+            text(1, 14, 1, GREY, "--- log (ux0:data/%s/log.txt) ---", NARC_VITA_TITLEID);
+            plat_rwlock_lock(&s_lock);
+            first = s_last_n > LAST_LINES ? s_last_n - LAST_LINES : 0;
+            for (i = first; i < s_last_n && row < FB_H / 8; i++, row++)
+                text(1, row, 1, GREY, "%s", s_last[i % LAST_LINES]);
+            plat_rwlock_unlock(&s_lock);
+        }
+        sceKernelDelayThread(250000);
+    }
+    return 0;
+}
+
+void vstatus_start(void)
+{
+    if (!plat_thread_create(status_thread, NULL, 64 * 1024, "narc_status"))
+        fprintf(stderr, "[STATUS] status thread failed to start\n");
+}
+#endif /* __vita__ */

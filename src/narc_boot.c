@@ -87,29 +87,36 @@ int narc_apply_ini(const char *path)
 
 int narc_boot(const void *xbe_data, size_t xbe_size, const char *game_dir, const char *save_dir)
 {
+    xbox_StatusStage("guest memory (128 MB block)");
     printf("Initializing Xbox memory layout...\n");
     if (!xbox_MemoryLayoutInit(xbe_data, xbe_size)) {
+        xbox_StatusStage("ERROR: guest memory layout failed");
         fprintf(stderr, "[BOOT] guest memory layout failed\n");
         return 1;
     }
+    xbox_StatusStage("guest memory ready");
     g_xbox_mem_offset = xbox_GetMemoryOffset();
     printf("Xbox memory mapped. Offset: 0x%llX\n", (unsigned long long)g_xbox_mem_offset);
 
     /* The emulated APU, gated on the variable that routes its registers:
      * the two halves are useless apart. */
+    xbox_StatusStage("APU");
     if (getenv("RECOMP_AC97_READY")) {
         g_apu_state = mcpx_apu_init_standalone((uint8_t *)xbox_GetMemoryBase());
         fprintf(stderr, "[BOOT] emulated APU %s\n", g_apu_state ? "up" : "FAILED to initialise");
     }
 
+    xbox_StatusStage("kernel init");
     printf("Initializing Xbox kernel replacement...\n");
     xbox_kernel_init();
     xbox_path_init(game_dir, save_dir);
+    xbox_StatusStage("kernel bridge");
     printf("Initializing kernel bridge...\n");
     xbox_kernel_bridge_init();
     g_esp = XBOX_STACK_TOP;
 
     printf("Entry point: 0x%08X  ESP: 0x%08X\n", NARC_ENTRY_POINT, g_esp);
+    xbox_StatusStage("dispatch table");
     if (!recomp_dispatch_init())
         fprintf(stderr, "[BOOT] flat dispatch unavailable; indirect calls will use the binary search\n");
     /* Arms the hang watchdog (RECOMP_HANG_DUMP); from this thread, which is
@@ -122,7 +129,9 @@ int narc_boot(const void *xbe_data, size_t xbe_size, const char *game_dir, const
     xbox_OhciInit();
     xbox_FrameLogMarkGameThread();        /* this thread runs the game loop */
     xbox_FrameLogSpinFunction(0x001FFD30u);   /* D3D KickOff: a wait (src/native/spin_functions.json) */
+    xbox_StatusStage("game entry (waiting for the first frame)");
     xbe_entry_point();
+    xbox_StatusStage("game returned");
 
     printf("\nGame returned. Cleaning up...\n");
     xbox_kernel_shutdown();

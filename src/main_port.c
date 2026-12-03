@@ -27,17 +27,27 @@ void xbox_RegsThreadFini(void);
 #if defined(__vita__)
 #include <psp2/power.h>
 #include <psp2/kernel/sysmem.h>
+#include <psp2/kernel/threadmgr.h>
 #include <psp2/io/stat.h>
 #include "platform/plat.h"
-#define NARC_DIR_DEFAULT "ux0:data/NARC00001"
+/* The title ID names the data folder (CMake's NARC_VITA_TITLEID: NARC00001,
+ * or NARC00002 for the test build that installs beside it). */
+#ifndef NARC_VITA_TITLEID
+#define NARC_VITA_TITLEID "NARC00001"
+#endif
+#define NARC_DIR_DEFAULT "ux0:data/" NARC_VITA_TITLEID
 unsigned int sceUserMainThreadStackSize = 1 * 1024 * 1024;
 /* newlib's heap, taken from the app's budget at start-up: sized here so the
  * guest block (128 MB, sceKernelAllocMemBlock) and the device apertures
  * (25 MB) still fit beside it in the extended budget (ATTRIBUTE2=12). */
 int _newlib_heap_size_user = 64 * 1024 * 1024;
+/* vita_status.c: the sceIo log and the status screen */
+void vlog_open(const char *dir);
+void vstatus_start(void);
 #else
 #include <signal.h>
 #include <unistd.h>
+#include <fcntl.h>
 #define NARC_DIR_DEFAULT "."
 #endif
 
@@ -57,6 +67,7 @@ static const char *const s_port_defaults[][2] = {
     { "RECOMP_FRAME_LOG",          "1" },
 #if defined(__vita__)
     { "RECOMP_CORE_GPU",           "1" },   /* the game on core 0, audio on 2 */
+    { "RECOMP_APU_OUT",            "1" },   /* sound: the emulated APU's mix on sceAudioOut */
     { "RECOMP_CORE_AUDIO",         "2" },
 #endif
 };
@@ -94,6 +105,32 @@ int main(int argc, char **argv)
     int n;
 
     (void)argc; (void)argv;
+#if defined(__vita__)
+    /* The very first thing: the log, and the boot marker in it (vita_status.c
+     * writes every stdout/stderr line straight to the card). */
+    d = NARC_DIR_DEFAULT;
+    snprintf(dir, sizeof dir, "%s", d);
+    vlog_open(dir);
+#else
+    d = getenv("NARC_DIR");
+    if (!d || !*d) d = NARC_DIR_DEFAULT;
+    snprintf(dir, sizeof dir, "%s", d);
+    /* The log: stdout and stderr share one append-mode descriptor (two
+     * streams opened on one file each kept their own position and wrote
+     * over each other's lines). NARC_LOG=- keeps the terminal. */
+    if (!getenv("NARC_LOG") || strcmp(getenv("NARC_LOG"), "-") != 0) {
+        int fd;
+        snprintf(path, sizeof path, "%s/log.txt", dir);
+        fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644);
+        if (fd >= 0) {
+            dup2(fd, 1);
+            dup2(fd, 2);
+            close(fd);
+        }
+    }
+    setvbuf(stdout, NULL, _IONBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+#endif
 #if defined(RECOMP_REG_CTX)
     /* Every thread that runs guest code gets its register file before it
      * runs: this one now, the rest as plat creates them. */
@@ -101,30 +138,17 @@ int main(int argc, char **argv)
     plat_set_thread_fini(xbox_RegsThreadFini);
     xbox_RegsThreadInit();
 #endif
-#if defined(__vita__)
-    d = NARC_DIR_DEFAULT;
-#else
-    d = getenv("NARC_DIR");
-    if (!d || !*d) d = NARC_DIR_DEFAULT;
-#endif
-    snprintf(dir, sizeof dir, "%s", d);
 
-    /* The log first, so everything after it lands there. */
-#if !defined(__vita__)
-    if (!getenv("NARC_LOG") || strcmp(getenv("NARC_LOG"), "-") != 0)
-#endif
-    {
-        snprintf(path, sizeof path, "%s/log.txt", dir);
-        if (freopen(path, "w", stdout))
-            freopen(path, "a", stderr);
-    }
-    setvbuf(stdout, NULL, _IONBF, 0);
-    setvbuf(stderr, NULL, _IONBF, 0);
-
+    xbox_StatusStage("config");
     snprintf(path, sizeof path, "%s/config.ini", dir);
     n = narc_apply_ini(path);
     for (i = 0; i < sizeof s_port_defaults / sizeof s_port_defaults[0]; i++)
         set_default(s_port_defaults[i][0], s_port_defaults[i][1]);
+#if defined(__vita__)
+    /* The status screen and heartbeat: from here on the Vita shows what it
+     * is doing. */
+    vstatus_start();
+#endif
 
     snprintf(game_dir, sizeof game_dir, "%s/game", dir);
     snprintf(save_dir, sizeof save_dir, "%s/UDATA", dir);
@@ -173,9 +197,15 @@ int main(int argc, char **argv)
     }
 #endif
 
+    xbox_StatusStage("XBE load");
     if (!narc_load_file(path, &xbe, &xbe_size)) {
+        xbox_StatusStage("ERROR: game files missing");
         fprintf(stderr, "[BOOT] NARC's game files were not found: %s\n"
                         "Copy default.xbe and the Data folder from the disc into %s.\n", path, game_dir);
+#if defined(__vita__)
+        for (;;)                        /* keep the message on screen until START+SELECT */
+            sceKernelDelayThread(1000000);
+#endif
         return 1;
     }
     printf("XBE loaded: %zu bytes\n", xbe_size);
