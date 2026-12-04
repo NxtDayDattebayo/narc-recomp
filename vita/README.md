@@ -13,7 +13,10 @@ and per-frame game-thread timings in the log.
 The game itself draws nothing yet, so the screen shows a status page,
 updated four times a second: the boot stage, uptime, flips, the game
 thread's ms per frame, the scene (`MIDIDENT`, `POVLOGO`, `FRONTHUI`, ...), the
-audio path, and the last 40 log lines. **Hold START + SELECT for 3 s** to exit
+audio path, and the last 40 log lines. While a movie plays (the Midway and
+Point of View logos, the New Game cutscene, the attract demo) the screen shows
+the movie itself, 4:3 at full height, with one status line over it. **Hold
+START + SELECT for 3 s** to exit
 cleanly (`[EXIT]` in the log). The Vita does not dim or sleep while it runs.
 
 The log is written a line at a time with sceIo, no buffering: the first

@@ -228,6 +228,42 @@ static void text(int col, int row, int scale, uint32_t color, const char *fmt, .
 
 int xa2_is_active(void);   /* the APU's audio device (apu_vita.c) */
 
+/* ---- movies: the NV2A video overlay --------------------------------------
+ * The game's movies (XMV) go through PVIDEO, which the runtime scans out at
+ * vblank; xbox_PvideoDraw gives the current frame as 640x480 ARGB. While a
+ * movie shows, the screen is that frame scaled to 4:3 full height (725x544,
+ * centred) with one status line over it. */
+int xbox_PvideoDraw(uint32_t *dst, unsigned width, unsigned height);
+uint32_t xbox_PvideoFrames(void);
+
+#define MV_W 640
+#define MV_H 480
+#define MV_OW 725                          /* 544 * 4 / 3 */
+static uint32_t s_movie[MV_W * MV_H];
+static uint16_t s_mx[MV_OW];               /* source column per output column */
+
+static int draw_movie(void)
+{
+    int x, y, x0 = (FB_W - MV_OW) / 2;
+    memset(s_movie, 0, sizeof s_movie);
+    if (!xbox_PvideoDraw(s_movie, MV_W, MV_H))
+        return 0;
+    if (!s_mx[MV_OW - 1])
+        for (x = 0; x < MV_OW; x++)
+            s_mx[x] = (uint16_t)(x * MV_W / MV_OW);
+    for (y = 0; y < FB_H; y++) {
+        const uint32_t *src = s_movie + (y * MV_H / FB_H) * MV_W;
+        uint32_t *dst = s_fb + y * FB_W;
+        memset(dst, 0, (size_t)x0 * 4);
+        for (x = 0; x < MV_OW; x++) {
+            uint32_t c = src[s_mx[x]];      /* 0xAARRGGBB -> A8B8G8R8 */
+            dst[x0 + x] = 0xFF000000u | ((c & 0xFFu) << 16) | (c & 0xFF00u) | ((c >> 16) & 0xFFu);
+        }
+        memset(dst + x0 + MV_OW, 0, (size_t)(FB_W - x0 - MV_OW) * 4);
+    }
+    return 1;
+}
+
 static const char *audio_path(void)
 {
     if (xa2_is_active())
@@ -300,6 +336,12 @@ static int status_thread(void *arg)
             combo_since = 0;
         }
 
+        if (s_fb && draw_movie()) {
+            text(1, 0, 1, GREEN, "%s  %.0f s  scene %s  flips %u  game %.1f ms  movie frames %u",
+                 NARC_VITA_TITLEID, up, scene, flips, work, xbox_PvideoFrames());
+            sceDisplayWaitVblankStart();
+            continue;                          /* ~60 Hz while a movie shows */
+        }
         if (s_fb) {
             unsigned i, first;
             int row = 15;                         /* scale-1 rows 15..67 */
@@ -324,8 +366,48 @@ static int status_thread(void *arg)
     return 0;
 }
 
+/* Do timed waits time out? Each primitive waits 20 ms with nothing to wake
+ * it; the log says how long it took. The runtime's timer thread sleeps on the
+ * condition variable, so a wait that never times out delays every kernel
+ * timer until something else wakes it (in Vita3K the USB pad took ~100 s to
+ * enumerate). */
+void vtimed_wait_selftest(void)
+{
+    static plat_rmutex m;
+    static plat_cond c;
+    plat_event *e = plat_event_create(0, 0);
+    plat_sema *s = plat_sema_create(0, 1);
+    uint64_t t0, t1, t2, t3;
+
+    plat_rmutex_init(&m);
+    plat_cond_init(&c);
+    t0 = sceKernelGetProcessTimeWide();
+    plat_rmutex_lock(&m);
+    plat_cond_wait(&c, &m, 20);
+    plat_rmutex_unlock(&m);
+    t1 = sceKernelGetProcessTimeWide();
+    if (e) plat_event_wait(e, 20);
+    t2 = sceKernelGetProcessTimeWide();
+    if (s) plat_sema_wait(s, 20);
+    t3 = sceKernelGetProcessTimeWide();
+    fprintf(stderr, "[VITA] 20 ms timed waits took: cond %.1f ms, event %.1f ms, sema %.1f ms%s\n",
+            (double)(t1 - t0) / 1000.0, (double)(t2 - t1) / 1000.0, (double)(t3 - t2) / 1000.0,
+            (t1 - t0) > 200000 ? "  <-- cond timeout NOT honoured" : "");
+    if (e) plat_event_destroy(e);
+    if (s) plat_sema_destroy(s);
+}
+
+static int selftest_thread(void *arg)
+{
+    (void)arg;
+    vtimed_wait_selftest();
+    return 0;
+}
+
 void vstatus_start(void)
 {
+    /* its own thread: a wait that never times out must not stop the boot */
+    plat_thread_create(selftest_thread, NULL, 16 * 1024, "narc_waittest");
     if (!plat_thread_create(status_thread, NULL, 64 * 1024, "narc_status"))
         fprintf(stderr, "[STATUS] status thread failed to start\n");
 }
