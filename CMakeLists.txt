@@ -46,7 +46,11 @@ add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 # without a manual re-configure. A plain GLOB is evaluated once at configure
 # time, so a newly generated file (an extra chunk, recomp_stubs_unresolved.c)
 # is silently left out of the build and shows up as unresolved externals.
-file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
+# NARC_GEN_DIR: another generated tree (a traced or experimental regen made
+# with tools\regen_narc.ps1 -GenDir) built without touching src/recomp/gen.
+set(NARC_GEN_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen" CACHE PATH
+    "Directory of the generated (translated) code")
+file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "${NARC_GEN_DIR}/*.c")
 
 # Core game sources
 set(GAME_SOURCES
@@ -89,7 +93,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp)
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen   # recomp_types.h for src/native
+    ${NARC_GEN_DIR}   # recomp_types.h for src/native
     ${XBOXRECOMP_DIR}/include
 )
 
