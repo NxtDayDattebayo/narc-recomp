@@ -3,17 +3,31 @@
 Title ID **NARC00001** (or **NARC00002**, a second build that installs
 next to it: `-DNARC_VITA_TITLEID=NARC00002`; its files are in
 `ux0:data/NARC00002/`, its LiveArea name is "NARC (NARC00002)"). The real
-game loop with the null GPU (the game draws nothing: the pushbuffer is
-walked, fences, notifies and flips behave, a flip completes at vblank), sound
-from the emulated APU on sceAudioOut, the Vita's buttons as the Xbox pad,
-and per-frame game-thread timings in the log.
+game loop drawn on the Vita's GPU (sceGxm, xboxrecomp
+`docs/technical/nv2a-gxm-backend.md`), sound from the emulated APU on
+sceAudioOut, the Vita's buttons as the Xbox pad, and per-frame game-thread
+timings in the log.
+
+## The picture: libshacccg.suprx
+
+The GPU back end compiles its shaders on the console with Sony's runtime
+shader compiler, which has to be on the Vita as
+`ur0:data/libshacccg.suprx` (or `ur0:data/external/libshacccg.suprx`). The
+ShaRKF00D homebrew puts it there (it extracts it from the PlayStation Mobile
+runtime on the console). Without it the status screen says
+`gpu: GXM: no shader compiler (...)` and the game runs as before with the null
+GPU: everything works, nothing is drawn. Compiled shaders are kept in
+`ux0:data/NARC0000x/shader_cache/`, so each one compiles once (the log has a
+`[GXM] compiled a ... shader` line for each). `RECOMP_NV2A_GXM=0` in
+`config.ini` turns the back end off.
 
 ## Status screen and exit
 
-The game itself draws nothing yet, so the screen shows a status page,
+While the game's own picture is not on screen (no shader compiler, the GPU
+back end off, or before the first frame), the screen shows a status page,
 updated four times a second: the boot stage, uptime, flips, the game
 thread's ms per frame, the scene (`MIDIDENT`, `POVLOGO`, `FRONTHUI`, ...), the
-audio path, and the last 40 log lines. While a movie plays (the Midway and
+audio path, the GPU back end (`gpu:`), and the last 40 log lines. While a movie plays (the Midway and
 Point of View logos, the New Game cutscene, the attract demo) the screen shows
 the movie itself, 4:3 at full height, with one status line over it. **Hold
 START + SELECT for 3 s** to exit
@@ -66,6 +80,7 @@ What the Vita build uses (all automatic for `VITA`):
 | `config.ini` | settings (copy `vita\config.ini`; see below) |
 | `UDATA/` | saves (made on first run) |
 | `log.txt` | the log, rewritten each run |
+| `shader_cache/` | compiled GPU shaders (made on first run; safe to delete) |
 
 Not needed: `jarvos.xbe` and `classic/` (the bonus arcade game),
 `extracted_tex/`, `narc_audio/`, `narc_vita/` and the `.wav`/`.json` files

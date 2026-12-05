@@ -57,7 +57,10 @@ extern ptrdiff_t g_xbox_mem_offset;   /* the runtime's */
 static const char *const s_port_defaults[][2] = {
     { "RECOMP_VBLANK",             "paced" },
     { "RECOMP_PB_EXEC",            "1" },
-    { "RECOMP_NV2A_NULL",          "1" },
+    { "RECOMP_NV2A_NULL",          "1" },   /* the GXM back end turns it off when it comes up */
+#if defined(__vita__)
+    { "RECOMP_NV2A_GXM",           "1" },   /* the GPU back end (xboxrecomp nv2a_gxm.c) */
+#endif
     { "RECOMP_FLIP_PACING",        "1" },   /* a flip completes at vblank, as on the NV2A */
     { "RECOMP_AC97_READY",         "1" },
     { "RECOMP_TITLE_KEVENTS",      "1" },
@@ -144,6 +147,12 @@ int main(int argc, char **argv)
     n = narc_apply_ini(path);
     for (i = 0; i < sizeof s_port_defaults / sizeof s_port_defaults[0]; i++)
         set_default(s_port_defaults[i][0], s_port_defaults[i][1]);
+#if defined(__vita__)
+    /* Compiled shaders, so only the first run of each one compiles. */
+    snprintf(path, sizeof path, "%s/shader_cache", dir);
+    sceIoMkdir(path, 0777);
+    set_default("RECOMP_GXM_SHADER_CACHE", path);
+#endif
 #if defined(__vita__)
     /* The status screen and heartbeat: from here on the Vita shows what it
      * is doing. */

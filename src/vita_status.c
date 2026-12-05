@@ -227,6 +227,8 @@ static void text(int col, int row, int scale, uint32_t color, const char *fmt, .
 }
 
 int xa2_is_active(void);   /* the APU's audio device (apu_vita.c) */
+const char *nv2a_gxm_status(void);   /* the GPU back end (xboxrecomp nv2a_gxm.c) */
+int nv2a_gxm_presenting(void);
 
 /* ---- movies: the NV2A video overlay --------------------------------------
  * The game's movies (XMV) go through PVIDEO, which the runtime scans out at
@@ -336,7 +338,14 @@ static int status_thread(void *arg)
             combo_since = 0;
         }
 
+        /* The GPU back end owns the display while it presents frames; this
+         * screen comes back when it stops (a movie, or no renderer). */
+        if (nv2a_gxm_presenting()) {
+            sceKernelDelayThread(250000);
+            continue;
+        }
         if (s_fb && draw_movie()) {
+            sceDisplaySetFrameBuf(&fb, SCE_DISPLAY_SETBUF_NEXTFRAME);
             text(1, 0, 1, GREEN, "%s  %.0f s  scene %s  flips %u  game %.1f ms  movie frames %u",
                  NARC_VITA_TITLEID, up, scene, flips, work, xbox_PvideoFrames());
             sceDisplayWaitVblankStart();
@@ -346,12 +355,13 @@ static int status_thread(void *arg)
             unsigned i, first;
             int row = 15;                         /* scale-1 rows 15..67 */
             memset(s_fb, 0, FB_W * FB_H * 4);
-            text(1, 0, 2, GREEN, "NARC %s  -  bring-up (no picture yet)", NARC_VITA_TITLEID);
+            text(1, 0, 2, GREEN, "NARC %s  -  status", NARC_VITA_TITLEID);
             text(1, 1, 2, WHITE, "up %.0f s   stage: %s", up, stage);
             text(1, 2, 2, WHITE, "scene: %s   flips: %u", scene, flips);
             text(1, 3, 2, WHITE, "game thread: %.1f ms/frame  (frame %.1f ms)", work, wall);
             text(1, 4, 2, WHITE, "audio: %s", audio_path());
-            text(1, 5, 2, WHITE, "natives: %s", getenv("RECOMP_NATIVE") ? getenv("RECOMP_NATIVE") : "all on");
+            text(1, 5, 2, WHITE, "natives: %s   gpu: %s",
+                 getenv("RECOMP_NATIVE") ? getenv("RECOMP_NATIVE") : "all on", nv2a_gxm_status());
             text(1, 6, 2, combo_since ? YELLOW : GREY, "hold START+SELECT 3 s to exit%s",
                  combo_since ? "  ..." : "");
             text(1, 14, 1, GREY, "--- log (ux0:data/%s/log.txt) ---", NARC_VITA_TITLEID);
@@ -360,6 +370,7 @@ static int status_thread(void *arg)
             for (i = first; i < s_last_n && row < FB_H / 8; i++, row++)
                 text(1, row, 1, GREY, "%s", s_last[i % LAST_LINES]);
             plat_rwlock_unlock(&s_lock);
+            sceDisplaySetFrameBuf(&fb, SCE_DISPLAY_SETBUF_NEXTFRAME);
         }
         sceKernelDelayThread(250000);
     }

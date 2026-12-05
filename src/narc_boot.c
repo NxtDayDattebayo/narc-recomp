@@ -11,6 +11,9 @@
 #include "kernel.h"              /* the runtime: kernel and memory layout */
 #include "xbox_memory_layout.h"
 #include "narc_boot.h"
+#if defined(__vita__)
+#include "nv2a_gxm.h"            /* xboxrecomp src/video */
+#endif
 
 #define NARC_ENTRY_POINT 0x001A224Eu   /* XBE entry point VA */
 
@@ -97,6 +100,13 @@ int narc_boot(const void *xbe_data, size_t xbe_size, const char *game_dir, const
     xbox_StatusStage("guest memory ready");
     g_xbox_mem_offset = xbox_GetMemoryOffset();
     printf("Xbox memory mapped. Offset: 0x%llX\n", (unsigned long long)g_xbox_mem_offset);
+#if defined(__vita__)
+    /* The GPU back end maps guest memory, so it comes up after it; it turns
+     * the null GPU off when it registers. */
+    xbox_StatusStage("GPU (GXM)");
+    nv2a_gxm_install();
+    xbox_StatusStage(nv2a_gxm_status());
+#endif
 
     /* The emulated APU, gated on the variable that routes its registers:
      * the two halves are useless apart. */
