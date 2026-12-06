@@ -69,8 +69,12 @@ static void vita_cleanup(void)
     nv2a_gxm_shutdown();         /* GPU idle, mappings dropped, GXM terminated, compiler unloaded */
     if (s_arm_mhz_before > 0 && scePowerGetArmClockFrequency() != s_arm_mhz_before)
         scePowerSetArmClockFrequency(s_arm_mhz_before);
-    fprintf(stderr, "[EXIT] done (ARM clock %d MHz); ending the process\n",
-            scePowerGetArmClockFrequency());
+    /* The GPU's: the system's application defaults (what it reads at start
+     * can be a power-saving 41 MHz, not a setting). */
+    scePowerSetGpuClockFrequency(111);
+    scePowerSetGpuXbarClockFrequency(111);
+    fprintf(stderr, "[EXIT] done (ARM clock %d MHz, GPU %d MHz); ending the process\n",
+            scePowerGetArmClockFrequency(), scePowerGetGpuClockFrequency());
     fflush(stdout);
     fflush(stderr);
     /* End here, not in the rest of exit(): vitasdk's _exit frees the C
@@ -204,13 +208,23 @@ int main(int argc, char **argv)
         /* The full ARM clock, and the game thread on its own core
          * (RECOMP_CORE_GAME, default 0; the pushbuffer walk and audio pin
          * themselves to RECOMP_CORE_GPU / RECOMP_CORE_AUDIO). */
-        int clk;
+        int clk, gclk, xclk;
         s_arm_mhz_before = scePowerGetArmClockFrequency();
         atexit(vita_cleanup);
         clk = scePowerSetArmClockFrequency(444);
+        /* The GPU too: left alone it sat at 41 MHz (power saving), a fifth
+         * of its 222, and gameplay frames took 300-650 ms of GPU time
+         * (2026-12-05 profile). RECOMP_GPU_MHZ overrides (111, 166, 222). */
+        {
+            int want = plat_env_int("RECOMP_GPU_MHZ", 222);
+            gclk = scePowerSetGpuClockFrequency(want);
+            xclk = scePowerSetGpuXbarClockFrequency(want >= 166 ? 166 : want);
+        }
         int core = plat_env_int("RECOMP_CORE_GAME", 0);
-        printf("ARM clock 444 MHz: %s; bus %d MHz, GPU %d MHz\n", clk < 0 ? "refused" : "set",
-               scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency());
+        printf("ARM clock 444 MHz: %s; bus %d MHz, GPU %d MHz (%s), GPU crossbar %d MHz (%s)\n",
+               clk < 0 ? "refused" : "set", scePowerGetBusClockFrequency(),
+               scePowerGetGpuClockFrequency(), gclk < 0 ? "refused" : "set",
+               scePowerGetGpuXbarClockFrequency(), xclk < 0 ? "refused" : "set");
         plat_thread_set_cpu_mask(1u << core, NULL);
         sceIoMkdir(save_dir, 0777);
         {
