@@ -46,26 +46,47 @@ static uint64_t s_t0_us;
  * (vlog_flush, every pass and at exit): a card write per line, on whatever
  * thread logged it, held up the pushbuffer walk mid-frame. A full buffer
  * is written at once. A crash loses at most the last pass (~0.25 s). */
-static char s_io[32 * 1024];
+static char s_io_buf[2][32 * 1024];
+static char *s_io = s_io_buf[0];          /* the buffer lines go into */
 static size_t s_io_len;
-static uint64_t s_io_us;                  /* time in sceIoWrite, ever */
+static uint64_t s_io_us;                  /* wall time in sceIoWrite, ever (includes preemption) */
+static plat_mutex s_io_write_lock;        /* one card write at a time, in order */
+static int s_io_write_lock_ready;
 
+/* Called with s_lock held: a full buffer, written in place (rare). */
 static void io_drain(void)
 {
-    if (s_fd >= 0 && s_io_len) {
-        uint64_t t0 = sceKernelGetProcessTimeWide();
+    if (s_fd >= 0 && s_io_len)
         sceIoWrite(s_fd, s_io, (SceSize)s_io_len);
-        s_io_us += sceKernelGetProcessTimeWide() - t0;
-    }
     s_io_len = 0;
 }
 
-/* Writes the waiting lines to the card. */
+/* Writes the waiting lines to the card. The buffers are swapped under the
+ * log lock and the write happens outside it, so a thread that logs while
+ * the card is busy does not wait for the card. */
 void vlog_flush(void)
 {
+    char *full;
+    size_t n;
+    uint64_t t0;
+
+    if (!s_io_write_lock_ready) {
+        plat_mutex_init(&s_io_write_lock);
+        s_io_write_lock_ready = 1;
+    }
+    plat_mutex_lock(&s_io_write_lock);
     plat_rwlock_lock(&s_lock);
-    io_drain();
+    full = s_io;
+    n = s_io_len;
+    s_io = (s_io == s_io_buf[0]) ? s_io_buf[1] : s_io_buf[0];
+    s_io_len = 0;
     plat_rwlock_unlock(&s_lock);
+    if (s_fd >= 0 && n) {
+        t0 = sceKernelGetProcessTimeWide();
+        sceIoWrite(s_fd, full, (SceSize)n);
+        s_io_us += sceKernelGetProcessTimeWide() - t0;
+    }
+    plat_mutex_unlock(&s_io_write_lock);
 }
 
 static void line_done(void)
