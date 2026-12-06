@@ -28,6 +28,7 @@ void xbox_RegsThreadFini(void);
 #include <psp2/power.h>
 #include <psp2/kernel/sysmem.h>
 #include <psp2/kernel/threadmgr.h>
+#include <psp2/kernel/processmgr.h>
 #include <psp2/io/stat.h>
 #include "platform/plat.h"
 /* The title ID names the data folder (CMake's NARC_VITA_TITLEID: NARC00001,
@@ -44,6 +45,42 @@ int _newlib_heap_size_user = 64 * 1024 * 1024;
 /* vita_status.c: the sceIo log and the status screen */
 void vlog_open(const char *dir);
 void vstatus_start(void);
+void vstatus_take_display(void);
+#include "nv2a_gxm.h"            /* xboxrecomp src/video */
+void xa2_shutdown(void);         /* xboxrecomp src/apu/apu_vita.c */
+
+/* What the app changes system-wide, put back on the way out. Every exit
+ * the app makes goes through exit() -- START+SELECT, and the title quitting
+ * (HalReturnToFirmware -> ExitProcess -> exit) -- so this runs as an atexit
+ * handler. The kernel frees the rest (the guest block, threads, the status
+ * screen's buffer) when the process ends. Closing the app from the system
+ * (PS button) kills the process without running it. */
+static int s_arm_mhz_before;
+
+static void vita_cleanup(void)
+{
+    static int done;
+    if (done)
+        return;
+    done = 1;
+    fprintf(stderr, "[EXIT] releasing: audio port, GPU, clocks\n");
+    xa2_shutdown();              /* stops the output thread, releases the sceAudioOut port */
+    vstatus_take_display();      /* the display off the GPU back end's buffers */
+    nv2a_gxm_shutdown();         /* GPU idle, mappings dropped, GXM terminated, compiler unloaded */
+    if (s_arm_mhz_before > 0 && scePowerGetArmClockFrequency() != s_arm_mhz_before)
+        scePowerSetArmClockFrequency(s_arm_mhz_before);
+    fprintf(stderr, "[EXIT] done (ARM clock %d MHz); ending the process\n",
+            scePowerGetArmClockFrequency());
+    fflush(stdout);
+    fflush(stderr);
+    /* End here, not in the rest of exit(): vitasdk's _exit frees the C
+     * library's heap (_free_vita_heap) while the title's threads still run,
+     * and the APU mixer, reading buffers in that heap, crashed in
+     * voice_process (core dump, 2026-12-05); the first such exit never got
+     * as far as ending the process at all. The kernel frees every block and
+     * thread of the process itself. */
+    sceKernelExitProcess(0);
+}
 #else
 #include <signal.h>
 #include <unistd.h>
@@ -167,7 +204,10 @@ int main(int argc, char **argv)
         /* The full ARM clock, and the game thread on its own core
          * (RECOMP_CORE_GAME, default 0; the pushbuffer walk and audio pin
          * themselves to RECOMP_CORE_GPU / RECOMP_CORE_AUDIO). */
-        int clk = scePowerSetArmClockFrequency(444);
+        int clk;
+        s_arm_mhz_before = scePowerGetArmClockFrequency();
+        atexit(vita_cleanup);
+        clk = scePowerSetArmClockFrequency(444);
         int core = plat_env_int("RECOMP_CORE_GAME", 0);
         printf("ARM clock 444 MHz: %s; bus %d MHz, GPU %d MHz\n", clk < 0 ? "refused" : "set",
                scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency());

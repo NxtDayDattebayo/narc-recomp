@@ -86,7 +86,8 @@ void vlog_open(const char *dir)
     snprintf(path, sizeof path, "%s/log.txt", dir);
     s_fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
     s_t0_us = sceKernelGetProcessTimeWide();
-    vlog_printf("[BOOT] NARC %s: main entered (log %s)\n", NARC_VITA_TITLEID, s_fd >= 0 ? "open" : "FAILED");
+    vlog_printf("[BOOT] NARC %s (built %s %s): main entered (log %s)\n", NARC_VITA_TITLEID,
+                __DATE__, __TIME__, s_fd >= 0 ? "open" : "FAILED");
 }
 
 /* stdout and stderr, wherever the program writes them (link: --wrap). */
@@ -195,6 +196,8 @@ int __wrap_fflush(FILE *f)
 #define FB_W 960
 #define FB_H 544
 static uint32_t *s_fb;
+static SceDisplayFrameBuf s_fbd;          /* s_fb as the display sees it */
+static volatile int s_fbd_ok;
 
 static void glyph(int x, int y, unsigned char c, int scale, uint32_t col)
 {
@@ -237,6 +240,7 @@ int nv2a_gxm_presenting(void);
  * centred) with one status line over it. */
 int xbox_PvideoDraw(uint32_t *dst, unsigned width, unsigned height);
 uint32_t xbox_PvideoFrames(void);
+int xbox_PvideoShowing(void);
 
 #define MV_W 640
 #define MV_H 480
@@ -280,12 +284,19 @@ static const char *audio_path(void)
 #define YELLOW 0xFF40FFFFu
 #define GREY   0xFFA0A0A0u
 
+static int exit_thread(void *arg)
+{
+    (void)arg;
+    exit(0);
+    return 0;
+}
+
 static int status_thread(void *arg)
 {
     SceUID blk;
     void *base = NULL;
     SceDisplayFrameBuf fb;
-    uint64_t next_hb = 0, combo_since = 0;
+    uint64_t next_hb = 0, combo_since = 0, exit_since = 0;
     (void)arg;
 
     blk = sceKernelAllocMemBlock("narc_status_fb", SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW,
@@ -300,6 +311,8 @@ static int status_thread(void *arg)
         fb.width = FB_W;
         fb.height = FB_H;
         sceDisplaySetFrameBuf(&fb, SCE_DISPLAY_SETBUF_NEXTFRAME);
+        s_fbd = fb;
+        s_fbd_ok = 1;
     } else {
         fprintf(stderr, "[STATUS] no display framebuffer (0x%08X): log only\n", (unsigned)blk);
     }
@@ -326,30 +339,43 @@ static int status_thread(void *arg)
 
         memset(&pad, 0, sizeof pad);
         sceCtrlPeekBufferPositive(0, &pad, 1);
-        if ((pad.buttons & SCE_CTRL_START) && (pad.buttons & SCE_CTRL_SELECT)) {
+        if (exit_since) {
+            /* The exit runs on its own thread; this one watches it. */
+            if (now - exit_since >= 10000000) {
+                fprintf(stderr, "[EXIT] cleanup still running after 10 s: ending the process now\n");
+                sceKernelExitProcess(0);
+            }
+        } else if ((pad.buttons & SCE_CTRL_START) && (pad.buttons & SCE_CTRL_SELECT)) {
             if (!combo_since)
                 combo_since = now;
             else if (now - combo_since >= 3000000) {
                 fprintf(stderr, "[EXIT] START+SELECT held 3 s: exiting at %.0f s, stage %s, %u flips\n",
                         up, stage, flips);
-                sceKernelExitProcess(0);
+                /* exit() runs the port's cleanup (atexit), which ends the
+                 * process when it is done; a thread of its own, so this
+                 * one can end it anyway should the cleanup hang. */
+                exit_since = now;
+                if (!plat_thread_create(exit_thread, NULL, 64 * 1024, "narc_exit"))
+                    exit(0);
             }
         } else {
             combo_since = 0;
         }
 
-        /* The GPU back end owns the display while it presents frames; this
-         * screen comes back when it stops (a movie, or no renderer). */
-        if (nv2a_gxm_presenting()) {
-            sceKernelDelayThread(250000);
-            continue;
-        }
-        if (s_fb && draw_movie()) {
+        /* Movies (PVIDEO) are this screen's even with the GPU back end up:
+         * the back end skips presenting while one shows. */
+        if (s_fb && xbox_PvideoShowing() && draw_movie()) {
             sceDisplaySetFrameBuf(&fb, SCE_DISPLAY_SETBUF_NEXTFRAME);
             text(1, 0, 1, GREEN, "%s  %.0f s  scene %s  flips %u  game %.1f ms  movie frames %u",
                  NARC_VITA_TITLEID, up, scene, flips, work, xbox_PvideoFrames());
             sceDisplayWaitVblankStart();
             continue;                          /* ~60 Hz while a movie shows */
+        }
+        /* Once the GPU back end has shown a frame, the display is its own,
+         * however long the next frame takes. */
+        if (nv2a_gxm_presenting()) {
+            sceKernelDelayThread(100000);
+            continue;
         }
         if (s_fb) {
             unsigned i, first;
@@ -413,6 +439,16 @@ static int selftest_thread(void *arg)
     (void)arg;
     vtimed_wait_selftest();
     return 0;
+}
+
+/* Points the display back at the status screen's own buffer (which lives
+ * until the process ends), so a back end can free its display buffers. */
+void vstatus_take_display(void)
+{
+    if (!s_fbd_ok)
+        return;
+    sceDisplaySetFrameBuf(&s_fbd, SCE_DISPLAY_SETBUF_IMMEDIATE);
+    sceDisplayWaitVblankStart();
 }
 
 void vstatus_start(void)
