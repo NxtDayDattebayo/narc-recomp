@@ -42,12 +42,40 @@ static char s_last[LAST_LINES][LINE_MAX_];
 static unsigned s_last_n;                 /* lines written so far */
 static uint64_t s_t0_us;
 
+/* Completed lines wait here and the status thread writes them to the card
+ * (vlog_flush, every pass and at exit): a card write per line, on whatever
+ * thread logged it, held up the pushbuffer walk mid-frame. A full buffer
+ * is written at once. A crash loses at most the last pass (~0.25 s). */
+static char s_io[32 * 1024];
+static size_t s_io_len;
+static uint64_t s_io_us;                  /* time in sceIoWrite, ever */
+
+static void io_drain(void)
+{
+    if (s_fd >= 0 && s_io_len) {
+        uint64_t t0 = sceKernelGetProcessTimeWide();
+        sceIoWrite(s_fd, s_io, (SceSize)s_io_len);
+        s_io_us += sceKernelGetProcessTimeWide() - t0;
+    }
+    s_io_len = 0;
+}
+
+/* Writes the waiting lines to the card. */
+void vlog_flush(void)
+{
+    plat_rwlock_lock(&s_lock);
+    io_drain();
+    plat_rwlock_unlock(&s_lock);
+}
+
 static void line_done(void)
 {
     char *dst = s_last[s_last_n % LAST_LINES];
     size_t n = s_line_len < LINE_MAX_ - 1 ? s_line_len : LINE_MAX_ - 1;
-    if (s_fd >= 0)
-        sceIoWrite(s_fd, s_line, (SceSize)s_line_len);
+    if (s_io_len + s_line_len > sizeof s_io)
+        io_drain();
+    memcpy(s_io + s_io_len, s_line, s_line_len);
+    s_io_len += s_line_len;
     memcpy(dst, s_line, n);
     if (n && dst[n - 1] == '\n') n--;
     dst[n] = '\0';
@@ -55,7 +83,7 @@ static void line_done(void)
     s_line_len = 0;
 }
 
-/* Append text; each completed line goes to the card at once. */
+/* Append text; completed lines are buffered for vlog_flush. */
 void vlog_write(const char *p, size_t n)
 {
     size_t i;
@@ -332,10 +360,15 @@ static int status_thread(void *arg)
         sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_OLED_OFF);
 
         if (now >= next_hb) {
-            fprintf(stderr, "[HB] %.0f s  stage %s  scene %s  flips %u  game thread %.1f ms/frame\n",
-                    up, stage, scene, flips, work);
+            static uint64_t io_us0, hb_us0;
+            fprintf(stderr, "[HB] %.0f s  stage %s  scene %s  flips %u  game thread %.1f ms/frame"
+                    "  log writes %.1f ms/s\n", up, stage, scene, flips, work,
+                    hb_us0 ? (double)(s_io_us - io_us0) / ((double)(now - hb_us0) / 1e6) / 1000.0 : 0.0);
+            io_us0 = s_io_us;
+            hb_us0 = now;
             next_hb = now + 2000000;
         }
+        vlog_flush();                      /* the waiting log lines to the card */
 
         memset(&pad, 0, sizeof pad);
         sceCtrlPeekBufferPositive(0, &pad, 1);
@@ -343,6 +376,7 @@ static int status_thread(void *arg)
             /* The exit runs on its own thread; this one watches it. */
             if (now - exit_since >= 10000000) {
                 fprintf(stderr, "[EXIT] cleanup still running after 10 s: ending the process now\n");
+                vlog_flush();
                 sceKernelExitProcess(0);
             }
         } else if ((pad.buttons & SCE_CTRL_START) && (pad.buttons & SCE_CTRL_SELECT)) {

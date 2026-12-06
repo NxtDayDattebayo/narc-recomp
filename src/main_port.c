@@ -46,6 +46,7 @@ int _newlib_heap_size_user = 64 * 1024 * 1024;
 void vlog_open(const char *dir);
 void vstatus_start(void);
 void vstatus_take_display(void);
+void vlog_flush(void);
 #include "nv2a_gxm.h"            /* xboxrecomp src/video */
 void xa2_shutdown(void);         /* xboxrecomp src/apu/apu_vita.c */
 
@@ -77,6 +78,7 @@ static void vita_cleanup(void)
             scePowerGetArmClockFrequency(), scePowerGetGpuClockFrequency());
     fflush(stdout);
     fflush(stderr);
+    vlog_flush();                /* the log's last lines to the card */
     /* End here, not in the rest of exit(): vitasdk's _exit frees the C
      * library's heap (_free_vita_heap) while the title's threads still run,
      * and the APU mixer, reading buffers in that heap, crashed in
