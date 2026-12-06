@@ -115,6 +115,10 @@ static const char *const s_port_defaults[][2] = {
     { "RECOMP_CORE_GPU",           "1" },   /* the game on core 0, audio on 2 */
     { "RECOMP_APU_OUT",            "1" },   /* sound: the emulated APU's mix on sceAudioOut */
     { "RECOMP_CORE_AUDIO",         "2" },
+    /* D3D's kickoffs answered mid-walk (xboxrecomp nv2a_pb_scan.c seg_ack):
+     * the game thread overlaps the pushbuffer walk instead of waiting out
+     * every segment. Off on the desktop, where the walk is not the limit. */
+    { "RECOMP_PB_SEG_ACK",         "1" },
 #endif
 };
 
