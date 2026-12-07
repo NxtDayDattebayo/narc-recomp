@@ -43,7 +43,7 @@ unsigned int sceUserMainThreadStackSize = 1 * 1024 * 1024;
  * (25 MB) still fit beside it in the extended budget (ATTRIBUTE2=12). */
 int _newlib_heap_size_user = 64 * 1024 * 1024;
 /* vita_status.c: the sceIo log and the status screen */
-void vlog_open(const char *dir);
+void vlog_open(const char *dir, const char *name);
 void vstatus_start(void);
 void vstatus_take_display(void);
 void vlog_flush(void);
@@ -157,10 +157,32 @@ int main(int argc, char **argv)
     (void)argc; (void)argv;
 #if defined(__vita__)
     /* The very first thing: the log, and the boot marker in it (vita_status.c
-     * writes every stdout/stderr line straight to the card). */
+     * writes every stdout/stderr line straight to the card). config.ini is
+     * read just before it (it prints nothing), for its LOG_NAME: two configs
+     * tried in turn keep two logs. Its first comment line says what a config
+     * tests, so it goes in the log too. */
     d = NARC_DIR_DEFAULT;
     snprintf(dir, sizeof dir, "%s", d);
-    vlog_open(dir);
+    snprintf(path, sizeof path, "%s/config.ini", dir);
+    n = narc_apply_ini(path);
+    vlog_open(dir, getenv("LOG_NAME"));
+    {
+        FILE *f = fopen(path, "r");
+        char line[200];
+        while (f && fgets(line, sizeof line, f)) {
+            char *k = line;
+            while (*k == ' ' || *k == '\t') k++;
+            if (*k == '#' || *k == ';') {
+                k[strcspn(k, "\r\n")] = 0;
+                printf("[BOOT] config.ini (%d settings): %s\n", n, k);
+                break;
+            }
+            if (*k && *k != '\r' && *k != '\n')
+                break;                       /* a setting first: no comment line */
+        }
+        if (f)
+            fclose(f);
+    }
 #else
     d = getenv("NARC_DIR");
     if (!d || !*d) d = NARC_DIR_DEFAULT;
@@ -190,8 +212,10 @@ int main(int argc, char **argv)
 #endif
 
     xbox_StatusStage("config");
+#if !defined(__vita__)                       /* the Vita read it before the log */
     snprintf(path, sizeof path, "%s/config.ini", dir);
     n = narc_apply_ini(path);
+#endif
     for (i = 0; i < sizeof s_port_defaults / sizeof s_port_defaults[0]; i++)
         set_default(s_port_defaults[i][0], s_port_defaults[i][1]);
 #if defined(__vita__)

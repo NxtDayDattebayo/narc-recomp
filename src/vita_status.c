@@ -129,10 +129,21 @@ static void vlog_printf(const char *fmt, ...)
         vlog_write(buf, (size_t)(n < (int)sizeof buf ? n : (int)sizeof buf - 1));
 }
 
-void vlog_open(const char *dir)
+static char s_log_name[72] = "log.txt";
+
+/* name: config.ini's LOG_NAME (so runs of two configs keep two logs), a
+ * plain file name in the title's folder; anything else is log.txt. */
+void vlog_open(const char *dir, const char *name)
 {
     char path[256];
-    snprintf(path, sizeof path, "%s/log.txt", dir);
+    const char *c;
+    int ok = name && *name && strlen(name) < sizeof s_log_name;
+    for (c = name; ok && *c; c++)
+        ok = (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9')
+          || *c == '.' || *c == '_' || *c == '-';
+    if (ok && name[0] != '.')
+        snprintf(s_log_name, sizeof s_log_name, "%s", name);
+    snprintf(path, sizeof path, "%s/%s", dir, s_log_name);
     s_fd = sceIoOpen(path, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777);
     s_t0_us = sceKernelGetProcessTimeWide();
     vlog_printf("[BOOT] NARC %s (built %s %s): main entered (log %s)\n", NARC_VITA_TITLEID,
@@ -445,7 +456,7 @@ static int status_thread(void *arg)
                  getenv("RECOMP_NATIVE") ? getenv("RECOMP_NATIVE") : "all on", nv2a_gxm_status());
             text(1, 6, 2, combo_since ? YELLOW : GREY, "hold START+SELECT 3 s to exit%s",
                  combo_since ? "  ..." : "");
-            text(1, 14, 1, GREY, "--- log (ux0:data/%s/log.txt) ---", NARC_VITA_TITLEID);
+            text(1, 14, 1, GREY, "--- log (ux0:data/%s/%s) ---", NARC_VITA_TITLEID, s_log_name);
             plat_rwlock_lock(&s_lock);
             first = s_last_n > LAST_LINES ? s_last_n - LAST_LINES : 0;
             for (i = first; i < s_last_n && row < FB_H / 8; i++, row++)
