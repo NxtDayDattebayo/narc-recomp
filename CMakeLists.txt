@@ -162,16 +162,13 @@ if(VITA)
     # ATTRIBUTE2=12: the extended memory budget (the guest block alone is 128 MB)
     set(VITA_MKSFOEX_FLAGS "${VITA_MKSFOEX_FLAGS} -d ATTRIBUTE2=12")
     vita_create_self(narc.self ${PROJECT_NAME} UNSAFE)
-    # The bubble and LiveArea art (vita/sce_sys, drawn by tools/make_vita_art.ps1:
-    # 8-bit palette PNGs, as the Vita wants). The test build's bubble is tagged.
+    # The bubble and LiveArea art (vita/sce_sys): the user's own icon0, pic0 and
+    # bg (8-bit palette PNGs, as the Vita wants), the same in both title IDs.
+    # startup.png and template.xml are from tools/make_vita_art.ps1.
     set(_art "${CMAKE_CURRENT_SOURCE_DIR}/vita/sce_sys")
-    if(NARC_VITA_TITLEID STREQUAL "NARC00001")
-        set(_icon "${_art}/icon0.png")
-    else()
-        set(_icon "${_art}/icon0_test.png")
-    endif()
     vita_create_vpk(narc.vpk ${VITA_TITLEID} narc.self VERSION ${VITA_VERSION} NAME ${VITA_APP_NAME}
-                    FILE ${_icon} sce_sys/icon0.png
+                    FILE ${_art}/icon0.png sce_sys/icon0.png
+                    FILE ${_art}/pic0.png sce_sys/pic0.png
                     FILE ${_art}/livearea/bg.png sce_sys/livearea/contents/bg.png
                     FILE ${_art}/livearea/startup.png sce_sys/livearea/contents/startup.png
                     FILE ${_art}/livearea/template.xml sce_sys/livearea/contents/template.xml)
