@@ -6,7 +6,7 @@
 # rasteriser how long each screen takes to appear varies from run to run, so
 # each press is sent when the run log shows that screen has loaded.
 
-$NarcRoot = "C:\recomp\narc-recomp"
+$NarcRoot = "P:\Roberts Game Projects\recomps\PCPorts\narc-recomp"
 $NarcLog = "$NarcRoot\last_run.log"
 $NarcLive = "$NarcRoot\pad_live.txt"
 

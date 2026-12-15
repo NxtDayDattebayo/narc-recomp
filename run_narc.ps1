@@ -6,7 +6,7 @@
 # variable already in the environment is cleared first, so nothing left over
 # from an earlier session changes how it runs.
 #
-#   powershell -ExecutionPolicy Bypass -File C:\recomp\narc-recomp\run_narc.ps1
+#   powershell -ExecutionPolicy Bypass -File P:\Roberts Game Projects\recomps\PCPorts\narc-recomp\run_narc.ps1
 #
 #   -Config Debug: build\Debug instead (rebuild it first; it goes stale).
 #   $env:NARC_BUILD_DIR = "build32": run another build tree (see below).
@@ -39,14 +39,14 @@ $env:RECOMP_MKB = "1"
 # queue, native stacks) to the log, once per stall: the intermittent early
 # hang has to be caught in normal play to be understood.
 $env:RECOMP_HANG_DUMP = "8"
-$env:RECOMP_MKB_INI = "C:\recomp\narc-recomp\mkb.ini"
+$env:RECOMP_MKB_INI = "P:\Roberts Game Projects\recomps\PCPorts\narc-recomp\mkb.ini"
 
 foreach ($kv in ($Set -split ';' | Where-Object { $_ -match '^RECOMP_\w+=' })) {
     $name, $value = $kv -split '=', 2
     Set-Item "Env:$name" $value
 }
 
-Set-Location C:\recomp\narc-recomp
+Set-Location P:\Roberts Game Projects\recomps\PCPorts\narc-recomp
 # NARC_BUILD_DIR picks another build tree (build32 = the Win32 build,
 # build_block = x64 with the guest block); the smoke and profile scripts
 # pass it through untouched.

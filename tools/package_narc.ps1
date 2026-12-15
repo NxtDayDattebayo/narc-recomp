@@ -6,7 +6,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\package_narc.ps1 [-Dest C:\Games\Narc]
 param([string]$Dest = "C:\Games\Narc",
-      [string]$GameFiles = "C:\recomp\xboxrecomp\game_files")
+      [string]$GameFiles = "P:\Roberts Game Projects\recomps\xboxrecomps\game_files")
 
 $root = Split-Path $PSScriptRoot
 $exe = "$root\build\Release\narc_recomp.exe"
