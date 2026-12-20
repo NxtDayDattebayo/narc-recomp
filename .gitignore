@@ -38,6 +38,9 @@ game_files/
 *.xbe
 *.iso
 *.xiso
+# Retail box art and other publisher artwork (reference only, never committed)
+narc-microsoft-xbox-cover-art.jpg
+*cover-art*
 
 # Run artifacts: logs, frame dumps (RECOMP_FB_DUMP prefixes and BMPs),
 # profiler output, pad input, frame captures

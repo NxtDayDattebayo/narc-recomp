@@ -1,7 +1,7 @@
 # narc-recomp
 
-A native Windows build of **NARC** (Xbox, 2005), made by statically recompiling the
-original Xbox executable to C with [xboxrecomp](https://github.com/sp00nznet/xboxrecomp).
+Native Windows and PS Vita builds of **NARC** (Xbox, 2005), with a Nintendo Switch port
+in progress, made by statically recompiling the original Xbox executable to C with [xboxrecomp](https://github.com/sp00nznet/xboxrecomp).
 The game's x86 code is lifted function by function and linked against xboxrecomp's
 runtime, which stands in for the Xbox kernel, the NV2A GPU (on Direct3D 11), the
 audio hardware and the controller ports.
