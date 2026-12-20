@@ -100,14 +100,9 @@ SAVE/LOAD) and it comes back whenever you load that save.
 
 ## License
 
-This repository's own code is MIT licensed (see [LICENSE](LICENSE)). The license
-covers only the code in this repository:
-
-- **NARC's game code and assets are not included and not covered.** The game is
-  Midway's. You supply your own disc files, and the recompiled code generated from
-  them stays on your machine.
-- **xboxrecomp keeps its own license** (MIT, with some LGPL-2.1-or-later parts; see
-  below and its NOTICE file).
+This port's code is licensed GPL-3.0-or-later (see [LICENSE](LICENSE)). It uses
+xboxrecomp (MIT, with LGPL-2.1-or-later parts from xemu, see its NOTICE). Narc's
+game code and assets are not included and remain Midway's.
 
 ## Credits
 
