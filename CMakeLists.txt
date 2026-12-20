@@ -162,9 +162,9 @@ if(VITA)
     # ATTRIBUTE2=12: the extended memory budget (the guest block alone is 128 MB)
     set(VITA_MKSFOEX_FLAGS "${VITA_MKSFOEX_FLAGS} -d ATTRIBUTE2=12")
     vita_create_self(narc.self ${PROJECT_NAME} UNSAFE)
-    # The bubble and LiveArea art (vita/sce_sys): the user's own icon0, pic0 and
-    # bg (8-bit palette PNGs, as the Vita wants), the same in both title IDs.
-    # startup.png and template.xml are from tools/make_vita_art.ps1.
+    # The bubble and LiveArea art (vita/sce_sys): icon0, pic0, bg and startup from
+    # dattebayo-port-art (8-bit palette PNGs, as the Vita wants), the same in both
+    # title IDs. template.xml is hand-written.
     set(_art "${CMAKE_CURRENT_SOURCE_DIR}/vita/sce_sys")
     vita_create_vpk(narc.vpk ${VITA_TITLEID} narc.self VERSION ${VITA_VERSION} NAME ${VITA_APP_NAME}
                     FILE ${_art}/icon0.png sce_sys/icon0.png
