@@ -55,7 +55,6 @@ file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "${NARC_GEN_DIR}/*.c")
 # Core game sources
 set(GAME_SOURCES
     src/recomp_manual.c
-    src/native/narc_native.c   # native replacements (src/native/native.txt)
     src/narc_boot.c            # the boot sequence every host shares
 )
 if(WIN32)
@@ -77,14 +76,6 @@ add_executable(${PROJECT_NAME} ${NARC_EXE_KIND}
     ${GAME_SOURCES}
     ${RECOMP_GEN_SOURCES}
 )
-
-# NARC_NATIVE_X87_FLOAT: the native replacements' x87-derived math in float
-# instead of double (src/native/narc_native_math.h): faster where doubles are
-# slow, at a few ULP from the lifted code (RECOMP_NATIVE_DIFF measures it).
-option(NARC_NATIVE_X87_FLOAT "Native replacements compute x87 math in float" OFF)
-if(NARC_NATIVE_X87_FLOAT)
-    set_source_files_properties(src/native/narc_native.c PROPERTIES COMPILE_DEFINITIONS NARC_NATIVE_X87_FLOAT)
-endif()
 
 # Link against the xboxrecomp umbrella target (all 6 runtime libraries)
 target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp)

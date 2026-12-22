@@ -56,7 +56,7 @@ make -C ~/narc-vita/build_port2 -j16
 
 What the Vita build uses (all automatic for `VITA`):
 
-- the generated `--opt` code with every native on (`tools\regen_narc.ps1`),
+- the generated `--opt` code (`tools\regen_narc.ps1`),
   `RO_ASSUME_NO_PC24`, `-ffp-contract=off`;
 - `RECOMP_GUEST_BLOCK`: guest memory is one 128 MB `sceKernelAllocMemBlock`
   block (RAM + contiguous window), device registers by call;
@@ -90,8 +90,7 @@ in `game_files` (analysis output, not disc files).
 
 The Vita has no environment variables: `RECOMP_` switches are read from
 `ux0:data/NARC00001/config.ini` (`NAME=value`, `#` comments). The important
-ones are in `vita\config.ini`: `RECOMP_FRAME_LOG`, `RECOMP_NATIVE=none` (all
-natives off, for the on/off comparison), `RECOMP_HANG_DUMP`,
+ones are in `vita\config.ini`: `RECOMP_FRAME_LOG`, `RECOMP_HANG_DUMP`,
 `RECOMP_CORE_GAME/GPU/AUDIO`, `RECOMP_APU_OUT` (on by default:
 `RECOMP_APU_OUT=0` for silence).
 

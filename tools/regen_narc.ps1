@@ -36,7 +36,6 @@ if ($TraceFunctions) {
     Write-Host "tracing $($merged.Count) functions ($traceJson)"
 }
 $pyArgs = @("-3", "-m", "tools.recomp", $xbe, "--all", "--split", "100", "--gen-dir", $GenDir, "--compact-dispatch",
-            "--native", (Join-Path $root "src\native\native.txt"),
             "--trace-functions", $traceJson)
 if (-not $NoOpt) { $pyArgs += "--opt" }
 Push-Location $XboxRecomp
