@@ -1,7 +1,7 @@
 # NARC controls
 
 Start the game with
-`powershell -ExecutionPolicy Bypass -File P:\Roberts Game Projects\recomps\PCPorts\narc-recomp\run_narc.ps1`.
+`powershell -ExecutionPolicy Bypass -File run_narc.ps1`.
 
 An Xbox controller and the mouse and keyboard both work at the same time. They
 feed the same pad, so you can switch mid-game without a menu or a key: a button
@@ -28,7 +28,7 @@ on the screen you're on (the game's own controls screen lists it).
 - **Taps register**: a quick key press or click is held at least 0.1 s, so the
   game sees it even when its frame rate is low.
 
-## Tuning: `P:\Roberts Game Projects\recomps\PCPorts\narc-recomp\mkb.ini`
+## Tuning: `mkb.ini` in the repo root
 
 Edit it, then restart the game. Every setting and every key is in there with a
 comment; the ones you're most likely to want:

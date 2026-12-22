@@ -6,7 +6,7 @@
 # rasteriser how long each screen takes to appear varies from run to run, so
 # each press is sent when the run log shows that screen has loaded.
 
-$NarcRoot = "P:\Roberts Game Projects\recomps\PCPorts\narc-recomp"
+$NarcRoot = Split-Path $PSScriptRoot -Parent   # the repo root (this file is in tools\)
 $NarcLog = "$NarcRoot\last_run.log"
 $NarcLive = "$NarcRoot\pad_live.txt"
 
@@ -80,7 +80,7 @@ function Start-Narc([string]$Config) {
     # go over as -Set.
     $set = (Get-ChildItem Env:RECOMP_* | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ';'
     Start-Process powershell -WindowStyle Minimized -ArgumentList @(
-        "-ExecutionPolicy", "Bypass", "-File", "$NarcRoot\run_narc.ps1", "-Config", $Config,
+        "-ExecutionPolicy", "Bypass", "-File", "`"$NarcRoot\run_narc.ps1`"", "-Config", $Config,
         "-Set", "`"$set`"") | Out-Null
     Start-Sleep -Seconds 5
 }

@@ -43,15 +43,15 @@ start; `[HB]` a heartbeat every 2 s with the stage, scene and flips.
 ## Build (WSL, vitasdk)
 
 ```
-export VITASDK=~/vitasdk PATH=~/vitasdk/bin:$PATH
-cmake -S /mnt/p/Roberts Game Projects/recomps/PCPorts/narc-recomp -B ~/narc-vita/build_port \
+export VITASDK=<vitasdk> PATH=<vitasdk>/bin:$PATH
+cmake -S <narc-recomp> -B <build-dir>/build_port \
       -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
-make -C ~/narc-vita/build_port -j16          # -> narc.vpk, and narc_recomp (the ELF)
+make -C <build-dir>/build_port -j16          # -> narc.vpk, and narc_recomp (the ELF)
 # the second title ID, in its own tree:
-cmake -S /mnt/p/Roberts Game Projects/recomps/PCPorts/narc-recomp -B ~/narc-vita/build_port2 \
+cmake -S <narc-recomp> -B <build-dir>/build_port2 \
       -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DCMAKE_BUILD_TYPE=Release \
       -DNARC_VITA_TITLEID=NARC00002
-make -C ~/narc-vita/build_port2 -j16
+make -C <build-dir>/build_port2 -j16
 ```
 
 What the Vita build uses (all automatic for `VITA`):
@@ -118,12 +118,12 @@ writes every guest thread's state (what it waits on, IRQL, the DPC queue).
 
 A crash leaves `ux0:data/psp2core-<time>-<id>-eboot.bin.psp2dmp`. Read it with
 [vita-parse-core](https://github.com/xyzz/vita-parse-core) and the ELF from the
-same build (`narc_recomp`, staged as `P:\Roberts Game Projects\recomps\VitaPorts\narc\narc_recomp`):
+same build (`narc_recomp`, staged as `<VitaPorts>\narc\narc_recomp`):
 
 ```
 pip install pyelftools
-git clone https://github.com/xyzz/vita-parse-core ~/vita-parse-core
-python3 ~/vita-parse-core/main.py psp2core-....psp2dmp ~/narc-vita/build_port/narc_recomp
+git clone https://github.com/xyzz/vita-parse-core <vita-parse-core>
+python3 <vita-parse-core>/main.py psp2core-....psp2dmp <build-dir>/build_port/narc_recomp
 ```
 
 It prints the crashing thread's registers and a stack symbolized against the

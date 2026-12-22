@@ -34,7 +34,7 @@ param([string[]]$Capture = @(), [string]$Config = "Release", [switch]$Dump, [swi
 if ($GpuVsh -and -not $Gpu) { $D3D11 = $true }
 if ($Gpu) { $D3D11 = $true }
 
-Set-Location P:\Roberts Game Projects\recomps\PCPorts\narc-recomp
+Set-Location -LiteralPath "$PSScriptRoot"
 if (-not $Capture) { $Capture = Get-ChildItem captures -Directory | ForEach-Object FullName }
 # The capture's env.txt supplies the switches; clear the run script's so
 # they do not override it.

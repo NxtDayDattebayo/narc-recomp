@@ -1,12 +1,13 @@
-# Assembles a ready-to-play NARC folder (default C:\Games\Narc) from the
+# Assembles a ready-to-play NARC folder (-Dest) from the
 # Release build, and puts a shortcut on the desktop. The exe carries its play
 # settings, so the folder needs no script or environment:
 #   narc_recomp.exe, vcruntime140.dll, mkb.ini, CONTROLS.md, game\ (disc files)
 # The folder holds the game files: it stays local, never in the repo.
 #
-#   powershell -ExecutionPolicy Bypass -File tools\package_narc.ps1 [-Dest C:\Games\Narc]
-param([string]$Dest = "C:\Games\Narc",
-      [string]$GameFiles = "P:\Roberts Game Projects\recomps\xboxrecomps\game_files")
+#   powershell -ExecutionPolicy Bypass -File tools\package_narc.ps1 -Dest <play folder> -GameFiles <disc files folder>
+# -GameFiles is the folder with default.xbe, jarvos.xbe, Data and classic.
+param([Parameter(Mandatory = $true)][string]$Dest,
+      [Parameter(Mandatory = $true)][string]$GameFiles)
 
 $root = Split-Path $PSScriptRoot
 $exe = "$root\build\Release\narc_recomp.exe"

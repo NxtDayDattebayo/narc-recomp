@@ -116,8 +116,8 @@ endif()
 
 # ── PS Vita (vitasdk) ───────────────────────────────────────────
 #
-#   cmake -S <narc-recomp> -B ~/narc-vita/build #         -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
-#   make -C ~/narc-vita/build            -> narc.vpk (title NARC00001)
+#   cmake -S <narc-recomp> -B <build-dir> #       -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
+#   make -C <build-dir>                  -> narc.vpk (title NARC00001)
 #
 # The guest block (128 MB), --opt code with RO_ASSUME_NO_PC24,
 # the null GPU; data, saves and log under ux0:data/NARC00001/ (main_port.c).

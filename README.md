@@ -30,9 +30,9 @@ Beyond the tutorial is largely untested.
 - A GPU with Direct3D 11.
 - Visual Studio 2022 or later with the C/C++ workload, and CMake 3.20 or later.
 - Python 3, to run xboxrecomp's recompiler.
-- xboxrecomp, cloned next to this repository (`..\xboxrecomp`), on the
-  `feat/nv2a-d3d11-backend` branch of the private BreadManRising/xboxrecomp fork.
-  Upstream [sp00nznet/xboxrecomp](https://github.com/sp00nznet/xboxrecomp) doesn't
+- xboxrecomp, a separate project with its own repository (`<xboxrecomp-repo-url>`),
+  cloned next to this repository (`..\xboxrecomp`) on its `feat/nv2a-d3d11-backend`
+  branch. Upstream [sp00nznet/xboxrecomp](https://github.com/sp00nznet/xboxrecomp) doesn't
   have these fixes yet, so NARC won't build or run correctly against it.
 - Your own legally dumped NARC XDVD files: `default.xbe` and the `Data` folder.
 
@@ -94,9 +94,9 @@ SAVE/LOAD) and it comes back whenever you load that save.
 - **Vita port: stopped.** Code size (about 15 MB of ARM) and memory (about
   130–190 MB) would fit, but speed doesn't. A benchmark on a real Vita ran NARC's
   hottest functions about 32× slower than on the PC, which puts the game thread
-  alone at about 15 fps, with nothing left for GPU or audio emulation. See
-  [the benchmark results](https://github.com/BreadManRising/xboxrecomp/blob/feat/nv2a-d3d11-backend/docs/technical/opt-mode.md#vita-hardware-benchmark-narc-2026-12-01)
-  in the private xboxrecomp fork.
+  alone at about 15 fps, with nothing left for GPU or audio emulation. The
+  benchmark results are in xboxrecomp's `docs/technical/opt-mode.md`, in its own
+  repository (`<xboxrecomp-repo-url>`).
 
 ## License
 
