@@ -30,7 +30,7 @@ Beyond the tutorial is largely untested.
 - A GPU with Direct3D 11.
 - Visual Studio 2022 or later with the C/C++ workload, and CMake 3.20 or later.
 - Python 3, to run xboxrecomp's recompiler.
-- xboxrecomp, a separate project with its own repository (`https://github.com/NxtDayDattebayo/xboxrecomp`),
+- xboxrecomp, a separate project with its own repository ([NxtDayDattebayo/xboxrecomp](https://github.com/NxtDayDattebayo/xboxrecomp)),
   cloned next to this repository (`..\xboxrecomp`) on its `feat/nv2a-d3d11-backend`
   branch. Upstream [sp00nznet/xboxrecomp](https://github.com/sp00nznet/xboxrecomp) doesn't
   have these fixes yet, so NARC won't build or run correctly against it.
@@ -96,7 +96,7 @@ SAVE/LOAD) and it comes back whenever you load that save.
   hottest functions about 32× slower than on the PC, which puts the game thread
   alone at about 15 fps, with nothing left for GPU or audio emulation. The
   benchmark results are in xboxrecomp's `docs/technical/opt-mode.md`, in its own
-  repository (`https://github.com/NxtDayDattebayo/xboxrecomp`).
+  repository ([NxtDayDattebayo/xboxrecomp](https://github.com/NxtDayDattebayo/xboxrecomp)).
 
 ## License
 
