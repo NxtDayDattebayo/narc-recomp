@@ -84,7 +84,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp)
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp
-    ${NARC_GEN_DIR}   # recomp_types.h for src/native
+    ${NARC_GEN_DIR}   # recomp_types.h
     ${XBOXRECOMP_DIR}/include
 )
 
@@ -119,7 +119,7 @@ endif()
 #   cmake -S <narc-recomp> -B ~/narc-vita/build #         -DCMAKE_TOOLCHAIN_FILE=$VITASDK/share/vita.toolchain.cmake -DCMAKE_BUILD_TYPE=Release
 #   make -C ~/narc-vita/build            -> narc.vpk (title NARC00001)
 #
-# The guest block (128 MB), --opt code with RO_ASSUME_NO_PC24, all natives on,
+# The guest block (128 MB), --opt code with RO_ASSUME_NO_PC24,
 # the null GPU; data, saves and log under ux0:data/NARC00001/ (main_port.c).
 if(VITA)
     include("${VITASDK}/share/vita.cmake" REQUIRED)
