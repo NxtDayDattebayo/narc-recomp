@@ -7,6 +7,7 @@
  *   Copyright (c) 2005 Marcus R. Brown <mrbrown@ocgnet.org>
  *   Copyright (c) 2005 James Forshaw <tyranid@gmail.com>
  *   Copyright (c) 2005 John Kelley <ps2dev@kelley.ca>
+ *   The licence text (PSPSDK's root LICENSE) is in LICENSES/pspsdk-BSD.txt.
  */
 static const unsigned char s_vita_font[256][8] = {
     {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},

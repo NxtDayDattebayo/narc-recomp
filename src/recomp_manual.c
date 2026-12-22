@@ -1,3 +1,6 @@
+/* Portions derived from xboxrecomp's templates/new-game, Copyright (c) 2026
+ * sp00nz, licensed under the MIT License. See LICENSES/xboxrecomp-MIT.txt. */
+
 /**
  * Manual function overrides and ICALL diagnostics
  *
